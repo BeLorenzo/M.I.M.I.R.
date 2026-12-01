@@ -1,0 +1,112 @@
+import asyncio
+import logging
+import signal
+import uuid
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.config import settings
+from app.database import async_session_maker, engine
+from app.models.recording import Recording
+from app.services.gemini_client import GeminiProvider, RealGeminiProvider
+from app.services.pipeline import process_recording
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+)
+logger = logging.getLogger("mimir.worker")
+
+
+async def claim_next_recording(db: AsyncSession) -> uuid.UUID | None:
+    """Atomically claim the oldest queued recording using FOR UPDATE SKIP LOCKED."""
+    stmt = (
+        select(Recording)
+        .where(Recording.status == "queued")
+        .order_by(Recording.created_at.asc())
+        .with_for_update(skip_locked=True)
+        .limit(1)
+    )
+    recording = (await db.execute(stmt)).scalar_one_or_none()
+    if recording is None:
+        return None
+
+    recording.status = "processing"
+    recording.error_message = None
+    await db.commit()
+    return recording.id
+
+
+async def process_one_tick(
+    session_maker=async_session_maker,
+    provider: GeminiProvider | None = None,
+    storage_root: Path | None = None,
+) -> bool:
+    """Claim and process a single queued recording; return True if work was found."""
+    async with session_maker() as db:
+        recording_id = await claim_next_recording(db)
+
+    if recording_id is None:
+        return False
+
+    logger.info("Claimed recording %s for processing", recording_id)
+    root = storage_root or Path(settings.audio_storage_path)
+
+    try:
+        active_provider = provider if provider is not None else RealGeminiProvider()
+        async with session_maker() as db:
+            await process_recording(db, recording_id, active_provider, root)
+        logger.info("Finished processing recording %s", recording_id)
+    except Exception as exc:
+        logger.exception("Failed processing recording %s: %s", recording_id, exc)
+        # Ensure recording is marked failed if provider instantiation failed before process_recording
+        async with session_maker() as db:
+            rec = (
+                await db.execute(select(Recording).where(Recording.id == recording_id))
+            ).scalar_one_or_none()
+            if rec is not None and rec.status == "processing":
+                rec.status = "failed"
+                rec.error_message = str(exc)[:1000]
+                await db.commit()
+
+    return True
+
+
+async def run_worker() -> None:
+    """Poll the recordings table until shutdown signal arrives."""
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except NotImplementedError:
+            pass
+
+    logger.info("M.I.M.I.R. async worker started (poll interval=%.1fs)", settings.worker_poll_interval_sec)
+
+    try:
+        while not stop_event.is_set():
+            did_work = False
+            try:
+                did_work = await process_one_tick()
+            except Exception as exc:
+                logger.exception("Worker loop error: %s", exc)
+
+            if not did_work:
+                try:
+                    await asyncio.wait_for(
+                        stop_event.wait(),
+                        timeout=settings.worker_poll_interval_sec,
+                    )
+                except TimeoutError:
+                    pass
+    finally:
+        await engine.dispose()
+        logger.info("M.I.M.I.R. async worker stopped cleanly")
+
+
+if __name__ == "__main__":
+    asyncio.run(run_worker())

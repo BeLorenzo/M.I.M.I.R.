@@ -6,7 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
 from app.database import engine
-from app.routers import auth, events, health, ideas, people, recordings, records, tasks
+from app.routers import auth, events, health, ideas, people, recordings, records, staging, tasks
 
 
 @asynccontextmanager
@@ -39,3 +39,4 @@ app.include_router(tasks.router)
 app.include_router(ideas.router)
 app.include_router(records.router)
 app.include_router(recordings.router)
+app.include_router(staging.router)

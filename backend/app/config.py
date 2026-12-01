@@ -21,6 +21,16 @@ class Settings(BaseSettings):
     audio_storage_path: str = "/data/audio"
     tz: str = "Europe/Rome"
 
+    # Gemini API
+    gemini_api_key: str = ""
+    gemini_step1_model: str = "gemini-3.8-flash"
+    gemini_step2_model: str = "gemini-4-hydrogen"
+    gemini_embedding_model: str = "gemini-embedding-2"
+
+    # Worker & Upload
+    worker_poll_interval_sec: float = 3.0
+    max_upload_mb: int = 150
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

@@ -77,7 +77,7 @@ async def clean_db(test_session_maker: async_sessionmaker[AsyncSession]) -> None
 @pytest_asyncio.fixture
 async def client(test_session_maker: async_sessionmaker[AsyncSession]) -> AsyncGenerator[AsyncClient, None]:
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=transport, base_url="https://test") as ac:
         yield ac
 
 
@@ -87,7 +87,7 @@ async def auth_client(
 ) -> AsyncGenerator[AsyncClient, None]:
     password = settings.auth_password or "dev-mimir-pass"
     transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+    async with AsyncClient(transport=transport, base_url="https://test") as ac:
         resp = await ac.post("/api/auth/login", json={"password": password})
         assert resp.status_code == 200, resp.text
         token = resp.json()["access_token"]

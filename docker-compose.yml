@@ -53,5 +53,20 @@ services:
       retries: 5
       start_period: 15s
 
+  worker:
+    build: ./backend
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    mem_limit: 256m
+    depends_on:
+      db:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      - ${AUDIO_STORAGE_PATH:-./data/audio}:/data/audio
+
 volumes:
   pgdata:
