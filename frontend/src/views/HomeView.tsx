@@ -533,15 +533,18 @@ export function HomeView({
                         {rec.auto_applied_refs.map((refItem: AutoAppliedRef) => (
                           <div
                             key={`${refItem.table}-${refItem.id}`}
-                            className={`flex items-center justify-between gap-2 rounded-xl border border-[var(--mimir-border)] px-3 py-2 text-sm ${
+                            className={`flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[var(--mimir-border)] px-3 py-2 text-sm ${
                               refItem.undone ? "opacity-50 line-through" : "bg-[var(--mimir-surface-2)]"
                             }`}
                           >
-                            <div className="min-w-0">
-                              <span className="mr-2 rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--mimir-muted)]">
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
+                              <span className="shrink-0 rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--mimir-muted)]">
                                 {refItem.table}
                               </span>
-                              <span className="truncate font-medium">
+                              <span
+                                title={refItem.title || refItem.id}
+                                className="min-w-0 flex-1 truncate font-medium"
+                              >
                                 {refItem.title || refItem.id}
                               </span>
                             </div>

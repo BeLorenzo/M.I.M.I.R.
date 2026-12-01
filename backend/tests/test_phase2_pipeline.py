@@ -553,3 +553,91 @@ async def test_staging_merge_person_and_worker_claim_reprocess(
         assert claimed == bad_rec_id
         rec_row = await db.get(Recording, bad_rec_id)
         assert rec_row is not None and rec_row.status == "processing"
+
+
+@pytest.mark.asyncio
+async def test_approve_all_resolves_newly_created_people_links(
+    auth_client: AsyncClient,
+    test_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    rec_resp = await auth_client.post("/api/recordings", json={"status": "pending_review"})
+    rec_id = uuid.UUID(rec_resp.json()["id"])
+
+    async with test_session_maker() as db:
+        from app.models.staging import StagingProposal
+
+        start = datetime.now(UTC) + timedelta(days=2)
+        end = start + timedelta(hours=2)
+        db.add_all(
+            [
+                StagingProposal(
+                    recording_id=rec_id,
+                    target_table="records",
+                    action="create",
+                    proposed_data={
+                        "kind": "fact",
+                        "title": "Telefono rotto",
+                        "summary": "Schermo rotto",
+                        "people": [{"person_id": None, "person_name": "Sonia", "role": "madre"}],
+                    },
+                    status="pending",
+                ),
+                StagingProposal(
+                    recording_id=rec_id,
+                    target_table="tasks",
+                    action="create",
+                    proposed_data={
+                        "title": "Estrarre SIM di Sonia",
+                        "list_group": "casa",
+                        "priority": 1,
+                        "person_id": None,
+                        "person_name": "Sonia",
+                    },
+                    status="pending",
+                ),
+                StagingProposal(
+                    recording_id=rec_id,
+                    target_table="events",
+                    action="create",
+                    proposed_data={
+                        "title": "Pranzo con Sonia",
+                        "start_at": start.isoformat(),
+                        "end_at": end.isoformat(),
+                        "people": [{"person_id": None, "person_name": "Sonia", "role": "madre"}],
+                    },
+                    status="pending",
+                ),
+                StagingProposal(
+                    recording_id=rec_id,
+                    target_table="people",
+                    action="create",
+                    proposed_data={
+                        "display_name": "Sonia",
+                        "aliases": ["Mamma"],
+                        "relation": "madre",
+                    },
+                    status="pending",
+                ),
+            ]
+        )
+        await db.commit()
+
+    bulk = await auth_client.post("/api/staging/approve-all", params={"recording_id": str(rec_id)})
+    assert bulk.status_code == 200, bulk.text
+    assert len(bulk.json()) == 4
+
+    people = (await auth_client.get("/api/people", params={"q": "Sonia"})).json()
+    assert len(people) == 1
+    sonia_id = people[0]["id"]
+
+    records = (await auth_client.get("/api/records", params={"person_id": sonia_id})).json()
+    assert len(records) == 1
+    assert records[0]["title"] == "Telefono rotto"
+
+    tasks = (await auth_client.get("/api/tasks", params={"person_id": sonia_id})).json()
+    assert len(tasks) == 1
+    assert tasks[0]["person_id"] == sonia_id
+
+    events = (await auth_client.get("/api/events", params={"person_id": sonia_id})).json()
+    assert len(events) == 1
+    assert events[0]["title"] == "Pranzo con Sonia"

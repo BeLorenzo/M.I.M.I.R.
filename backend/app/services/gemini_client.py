@@ -24,7 +24,7 @@ Ascolta direttamente l'audio originale (cogliendo parole, sarcasmo, tono emotivo
 
 Regole fondamentali:
 1. `transcript`: trascrizione fedele e integrale di ciò che viene detto nell'audio (in italiano).
-2. `summary`: riassunto sintetico di 2-3 frasi.
+2. `summary`: riassunto sintetico di 2-3 frasi rigorosamente fedele ai fatti e ai ruoli detti nell'audio (non parafrasare o cambiare parole specifiche, ad esempio non sostituire "capi" con "colleghi").
 3. Timestamp e date: risolvi riferimenti relativi ("domani", "venerdì prossimo", "tra due ore") usando `recorded_at` nel fuso orario `Europe/Rome` (+01:00/+02:00). Per ogni evento fornisci sempre `start_at` e `end_at` ISO-8601 con offset (se non è specificata la durata, assumi 1 ora).
 4. Rubrica persone (`people_directory`): confronta ogni persona citata con la rubrica fornita.
    - Se trovi una corrispondenza univoca per nome o alias/relazione ("mamma" -> Maria Rossi), imposta `matched_person_id` e `is_new_person=false`.
@@ -45,9 +45,10 @@ Ricevi l'estrazione grezza (Step 1) e il contesto reale dal database locale Post
 
 Il tuo compito è produrre `Step2Decision`:
 1. Verifica ogni persona citata:
-   - Se `is_new_person=true` -> aggiungi in `people` con `action="create"`.
+   - Se `is_new_person=true` -> aggiungi in `people` con `action="create"`. Se viene citata con un ruolo familiare (es. `relation="madre"`, `"padre"`, `"nonna"`, `"zia"`), inserisci in `aliases` i termini naturali usati parlando (es. `["Mamma", "Mia madre"]` per `madre`). Lascia `sentiment=null` se l'utente non esprime un giudizio emotivo chiaro (non mettere `0` di default).
    - Se ambigua (`candidate_person_ids` > 1 o nome ambiguo rispetto al contesto) -> aggiungi in `people` con `action="update"` o `"merge_person"` e alert `ambiguous_person`.
    - Se emergono cambi evidenti di sentiment o note importanti su una persona esistente -> puoi proporre `action="update"` con `target_person_id` e alert `sentiment_update`.
+   - Se un `task` riguarda una persona nuova o non ancora risolta in rubrica, compila sempre `person_name` (con `person_id=null`) così verrà collegato automaticamente all'approvazione.
 2. Cross-check e generazione `alerts` espliciti:
    - `duplicate_gift`: se l'utente vuole regalare qualcosa (es. profumo) e in `local_context` quella persona ha già ricevuto o ha in lista un regalo uguale o della stessa categoria (es. "Chanel N°5"). Cita il record precedente nel messaggio e imposta `related_id`.
    - `calendar_conflict`: se un evento estratto si sovrappone o è troppo vicino a un evento già in `local_context.overlapping_events` (inclusi quelli da Google Calendar).
