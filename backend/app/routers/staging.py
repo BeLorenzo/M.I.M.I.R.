@@ -415,7 +415,8 @@ async def list_staging_proposals(
         stmt = stmt.where(StagingProposal.target_table == target_table)
 
     stmt = stmt.order_by(StagingProposal.created_at.asc()).limit(limit).offset(offset)
-    rows = (await db.execute(stmt)).scalars().all()
+    rows = list((await db.execute(stmt)).scalars().all())
+    rows.sort(key=lambda p: (_TABLE_APPLY_ORDER.get(p.target_table, 99), p.created_at))
     return [StagingProposalOut.from_model(row) for row in rows]
 
 

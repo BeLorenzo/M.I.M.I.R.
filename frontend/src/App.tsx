@@ -13,10 +13,19 @@ import { PeopleView } from "./views/PeopleView";
 import { SettingsCostsView } from "./views/SettingsCostsView";
 import { TasksView } from "./views/TasksView";
 
+const SESSION_HINT_KEY = "mimir_has_session";
+
 export function App() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<AppTab>("home");
   const [focusedPersonId, setFocusedPersonId] = useState<string | null>(null);
+  const [hasLocalSession, setHasLocalSession] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
 
   const openPerson = (personId: string) => {
     setFocusedPersonId(personId);
@@ -40,6 +49,20 @@ export function App() {
   });
 
   const isAuthenticated = Boolean(authQuery.data?.authenticated);
+
+  useEffect(() => {
+    try {
+      if (authQuery.isSuccess && authQuery.data?.authenticated) {
+        window.localStorage.setItem(SESSION_HINT_KEY, "1");
+        setHasLocalSession(true);
+      } else if (isOnline && authQuery.isError) {
+        window.localStorage.removeItem(SESSION_HINT_KEY);
+        setHasLocalSession(false);
+      }
+    } catch {
+      // ignore storage access issues
+    }
+  }, [authQuery.data, authQuery.isError, authQuery.isSuccess, isOnline]);
 
   const inboxCountQuery = useQuery({
     queryKey: ["staging", "pending"],
@@ -68,10 +91,22 @@ export function App() {
 
   const handleLogin = async (password: string) => {
     await api.login(password);
+    try {
+      window.localStorage.setItem(SESSION_HINT_KEY, "1");
+    } catch {
+      // ignore storage access issues
+    }
+    setHasLocalSession(true);
     await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
   };
 
   const handleLogout = async () => {
+    try {
+      window.localStorage.removeItem(SESSION_HINT_KEY);
+    } catch {
+      // ignore storage access issues
+    }
+    setHasLocalSession(false);
     await api.logout();
     queryClient.clear();
   };
@@ -84,7 +119,9 @@ export function App() {
     );
   }
 
-  if (!isAuthenticated) {
+  const canEnterApp = isAuthenticated || (!isOnline && hasLocalSession);
+
+  if (!canEnterApp) {
     return <LoginView isOnline={isOnline} onLogin={handleLogin} />;
   }
 
