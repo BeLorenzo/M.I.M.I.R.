@@ -1,0 +1,193 @@
+export type ListGroup = "spesa" | "casa" | "lavoro" | "generale";
+export type IdeaStatus = "active" | "parked" | "done" | "dropped";
+export type RecordingStatus =
+  | "queued"
+  | "processing"
+  | "partial_auto"
+  | "pending_review"
+  | "completed"
+  | "failed";
+
+export interface HealthResponse {
+  status: "ok" | "degraded";
+  db: "ok" | "error";
+  version: string;
+}
+
+export interface AuthMeResponse {
+  authenticated: boolean;
+  user: string;
+}
+
+export interface Person {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  display_name: string;
+  aliases: string[];
+  relation: string | null;
+  sentiment: number | null;
+  sentiment_note: string | null;
+  metadata: Record<string, unknown>;
+  notes: string | null;
+  has_embedding: boolean;
+  archived_at: string | null;
+}
+
+export interface EventPersonLink {
+  person_id: string;
+  role: string;
+}
+
+export interface EventItem {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  title: string;
+  description: string | null;
+  start_at: string;
+  end_at: string;
+  all_day: boolean;
+  location: string | null;
+  status: "confirmed" | "cancelled";
+  source: "app" | "google_calendar";
+  source_recording_id: string | null;
+  people: EventPersonLink[];
+}
+
+export interface TaskItem {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  title: string;
+  notes: string | null;
+  list_group: ListGroup;
+  due_at: string | null;
+  priority: number;
+  is_completed: boolean;
+  completed_at: string | null;
+  person_id: string | null;
+  source_recording_id: string | null;
+  has_embedding: boolean;
+}
+
+export interface IdeaItem {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  title: string;
+  summary: string | null;
+  details: string | null;
+  ai_critique: string | null;
+  next_steps: string[];
+  tags: string[];
+  status: IdeaStatus;
+  source_recording_id: string | null;
+  has_embedding: boolean;
+}
+
+export interface RecordPersonLink {
+  person_id: string;
+  role: string;
+}
+
+export interface RecordItem {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  kind: string;
+  title: string;
+  summary: string | null;
+  occurred_on: string | null;
+  attributes: Record<string, unknown>;
+  tags: string[];
+  source_recording_id: string | null;
+  has_embedding: boolean;
+  people: RecordPersonLink[];
+}
+
+export interface AutoAppliedRef {
+  table: "tasks" | "ideas" | "records";
+  id: string;
+  title?: string;
+  undone?: boolean;
+  undone_at?: string;
+}
+
+export interface RecordingItem {
+  id: string;
+  created_at: string;
+  recorded_at: string;
+  duration_sec: number | null;
+  audio_path: string | null;
+  source_device: string | null;
+  status: RecordingStatus;
+  error_message: string | null;
+  transcript: string | null;
+  summary: string | null;
+  raw_extraction: Record<string, unknown> | null;
+  auto_applied_refs: AutoAppliedRef[];
+  token_usage: {
+    total_input_tokens?: number;
+    total_output_tokens?: number;
+    total_thought_tokens?: number;
+    cost_usd_est?: number;
+  } | null;
+}
+
+export interface ProposalAlert {
+  severity: "info" | "warning" | "critical";
+  type: string;
+  message: string;
+  related_id?: string | null;
+}
+
+export interface StagingProposal {
+  id: string;
+  created_at: string;
+  recording_id: string;
+  target_table: "people" | "events" | "tasks" | "ideas" | "records";
+  action: "create" | "update" | "merge_person";
+  target_id: string | null;
+  proposed_data: Record<string, unknown>;
+  alerts: ProposalAlert[];
+  status: "pending" | "approved" | "edited" | "rejected";
+}
+
+export interface UsageTotals {
+  recordings_count: number;
+  cost_usd_est: number;
+  input_tokens: number;
+  output_tokens: number;
+  thought_tokens: number;
+}
+
+export interface RecordingCostItem {
+  id: string;
+  created_at: string;
+  duration_sec: number | null;
+  status: string;
+  summary: string | null;
+  cost_usd_est: number;
+  input_tokens: number;
+  output_tokens: number;
+  thought_tokens: number;
+}
+
+export interface DashboardUsage {
+  month_label: string;
+  monthly_credit_usd: number;
+  current_month: UsageTotals;
+  all_time: UsageTotals;
+  status_counts: Record<string, number>;
+  recent_costs: RecordingCostItem[];
+}
+
+export interface GlobalSearchResult {
+  query: string;
+  people: Person[];
+  events: EventItem[];
+  tasks: TaskItem[];
+  ideas: IdeaItem[];
+  records: RecordItem[];
+}
