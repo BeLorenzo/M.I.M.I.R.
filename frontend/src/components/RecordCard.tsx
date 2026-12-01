@@ -1,4 +1,4 @@
-import { Flame, Gift, StickyNote, Trash2, User } from "lucide-react";
+import { Edit3, Flame, Gift, StickyNote, Trash2, User } from "lucide-react";
 import { formatDate } from "../lib/format";
 import type { Person, RecordItem } from "../types/api";
 
@@ -6,6 +6,7 @@ interface RecordCardProps {
   rec: RecordItem;
   peopleById: Map<string, Person>;
   onDelete: (id: string) => void;
+  onEdit?: (rec: RecordItem) => void;
   showLinkedPeople?: boolean;
   onOpenPerson?: (personId: string) => void;
 }
@@ -14,6 +15,7 @@ export function RecordCard({
   rec,
   peopleById,
   onDelete,
+  onEdit,
   showLinkedPeople = false,
   onOpenPerson,
 }: RecordCardProps) {
@@ -46,14 +48,26 @@ export function RecordCard({
             <span className="text-xs text-[var(--mimir-muted)]">· {formatDate(rec.occurred_on)}</span>
           ) : null}
         </div>
-        <button
-          type="button"
-          onClick={() => onDelete(rec.id)}
-          aria-label={`Elimina ${rec.title}`}
-          className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          {onEdit ? (
+            <button
+              type="button"
+              onClick={() => onEdit(rec)}
+              aria-label={`Modifica ${rec.title}`}
+              className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface)] hover:text-[var(--mimir-text)]"
+            >
+              <Edit3 className="h-3.5 w-3.5" />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={() => onDelete(rec.id)}
+            aria-label={`Elimina ${rec.title}`}
+            className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
       </div>
 
       <p className="mt-1 font-semibold">{rec.title}</p>

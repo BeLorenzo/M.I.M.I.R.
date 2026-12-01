@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
 import { RecordCard } from "../components/RecordCard";
+import { RecordModal } from "../components/RecordModal";
 import { api } from "../lib/api";
 import { formatDateTime } from "../lib/format";
 import type { EventItem, Person, RecordItem, TaskItem } from "../types/api";
@@ -57,15 +58,10 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
   const [pSentimentNote, setPSentimentNote] = useState("");
   const [pNotes, setPNotes] = useState("");
 
-  // Add Record Modal
+  // Add / Edit Record Modal
   const [recordModalOpen, setRecordModalOpen] = useState(false);
-  const [rKind, setRKind] = useState("note");
-  const [rPersonId, setRPersonId] = useState<string>("");
-  const [rTitle, setRTitle] = useState("");
-  const [rSummary, setRSummary] = useState("");
-  const [rDate, setRDate] = useState("");
-  const [rAnger, setRAnger] = useState(3);
-  const [rOccasion, setROccasion] = useState("");
+  const [editingRecord, setEditingRecord] = useState<RecordItem | null>(null);
+  const [defaultRecordPersonId, setDefaultRecordPersonId] = useState<string>("");
 
   useEffect(() => {
     if (focusedPersonId) {
@@ -154,10 +150,17 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
     },
   });
 
-  const createRecordMutation = useMutation({
-    mutationFn: (payload: Record<string, unknown>) => api.createRecord(payload),
+  const saveRecordMutation = useMutation({
+    mutationFn: ({
+      payload,
+      editingId,
+    }: {
+      payload: Record<string, unknown>;
+      editingId?: string;
+    }) => (editingId ? api.updateRecord(editingId, payload) : api.createRecord(payload)),
     onSuccess: async () => {
       setRecordModalOpen(false);
+      setEditingRecord(null);
       await queryClient.invalidateQueries({ queryKey: ["records"] });
     },
   });
@@ -207,41 +210,15 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
   };
 
   const openNewRecord = (defaultPersonId?: string) => {
-    setRKind("note");
-    setRPersonId(defaultPersonId ?? "");
-    setRTitle("");
-    setRSummary("");
-    setRDate("");
-    setRAnger(3);
-    setROccasion("");
+    setEditingRecord(null);
+    setDefaultRecordPersonId(defaultPersonId ?? "");
     setRecordModalOpen(true);
   };
 
-  const submitRecord = (e: FormEvent) => {
-    e.preventDefault();
-    const attributes: Record<string, unknown> = {};
-    if (rKind === "rant") {
-      attributes.anger_level = rAnger;
-    }
-    if ((rKind === "gift_given" || rKind === "gift_idea") && rOccasion.trim()) {
-      attributes.occasion = rOccasion.trim();
-      attributes.item = rTitle.trim();
-    }
-    createRecordMutation.mutate({
-      kind: rKind,
-      title: rTitle.trim(),
-      summary: rSummary.trim() || null,
-      occurred_on: rDate || null,
-      attributes,
-      people: rPersonId
-        ? [
-            {
-              person_id: rPersonId,
-              role: rKind.startsWith("gift") ? "recipient" : "subject",
-            },
-          ]
-        : [],
-    });
+  const openEditRecord = (rec: RecordItem) => {
+    setEditingRecord(rec);
+    setDefaultRecordPersonId(rec.people[0]?.person_id ?? "");
+    setRecordModalOpen(true);
   };
 
   const personEvents = personEventsQuery.data ?? [];
@@ -602,6 +579,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                         key={rec.id}
                         rec={rec}
                         peopleById={peopleById}
+                        onEdit={openEditRecord}
                         onDelete={(id) => deleteRecordMutation.mutate(id)}
                       />
                     ))}
@@ -725,141 +703,20 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
         </form>
       </ModalDialog>
 
-      {/* Add Record Modal */}
-      <ModalDialog
+      {/* Add / Edit Record Modal */}
+      <RecordModal
         open={recordModalOpen}
-        onClose={() => setRecordModalOpen(false)}
-        title={
-          rPersonId && peopleById.has(rPersonId)
-            ? `Nuovo record per ${peopleById.get(rPersonId)!.display_name}`
-            : "Nuovo record / sfogo"
-        }
-      >
-        <form onSubmit={submitRecord} className="space-y-4">
-          <div>
-            <label htmlFor="rec-person" className="mb-1 block text-sm font-medium">
-              Persona collegata (opzionale)
-            </label>
-            <select
-              id="rec-person"
-              value={rPersonId}
-              onChange={(e) => setRPersonId(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
-            >
-              <option value="">Nessuna persona (nota / sfogo generico)</option>
-              {allPeople.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.display_name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="rec-kind" className="mb-1 block text-sm font-medium">
-                Tipo
-              </label>
-              <select
-                id="rec-kind"
-                value={rKind}
-                onChange={(e) => setRKind(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
-              >
-                <option value="note">Nota</option>
-                <option value="fact">Fatto</option>
-                <option value="preference">Preferenza</option>
-                <option value="gift_given">Regalo fatto</option>
-                <option value="gift_idea">Idea regalo</option>
-                <option value="rant">Sfogo (Rant)</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="rec-date" className="mb-1 block text-sm font-medium">
-                Data episodio/regalo
-              </label>
-              <input
-                id="rec-date"
-                type="date"
-                value={rDate}
-                onChange={(e) => setRDate(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
-              />
-            </div>
-          </div>
-          <div>
-            <label htmlFor="rec-title" className="mb-1 block text-sm font-medium">
-              Titolo
-            </label>
-            <input
-              id="rec-title"
-              type="text"
-              required
-              autoFocus
-              value={rTitle}
-              onChange={(e) => setRTitle(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
-            />
-          </div>
-          {rKind === "rant" ? (
-            <div>
-              <label htmlFor="rec-anger" className="mb-1 block text-sm font-medium">
-                Livello rabbia ({rAnger}/5)
-              </label>
-              <input
-                id="rec-anger"
-                type="range"
-                min={1}
-                max={5}
-                value={rAnger}
-                onChange={(e) => setRAnger(Number(e.target.value))}
-                className="w-full"
-              />
-            </div>
-          ) : null}
-          {rKind.startsWith("gift") ? (
-            <div>
-              <label htmlFor="rec-occ" className="mb-1 block text-sm font-medium">
-                Occasione (es. Compleanno, Natale)
-              </label>
-              <input
-                id="rec-occ"
-                type="text"
-                value={rOccasion}
-                onChange={(e) => setROccasion(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
-              />
-            </div>
-          ) : null}
-          <div>
-            <label htmlFor="rec-summary" className="mb-1 block text-sm font-medium">
-              Dettagli / Verbale
-            </label>
-            <textarea
-              id="rec-summary"
-              rows={2}
-              value={rSummary}
-              onChange={(e) => setRSummary(e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
-            />
-          </div>
-          <div className="flex justify-end gap-2.5">
-            <button
-              type="button"
-              onClick={() => setRecordModalOpen(false)}
-              className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold"
-            >
-              Annulla
-            </button>
-            <button
-              type="submit"
-              disabled={createRecordMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-white"
-            >
-              Salva
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
+        onClose={() => {
+          setRecordModalOpen(false);
+          setEditingRecord(null);
+        }}
+        editingRecord={editingRecord}
+        defaultPersonId={defaultRecordPersonId}
+        allPeople={allPeople}
+        isPending={saveRecordMutation.isPending}
+        onSave={(payload, editingId) => saveRecordMutation.mutate({ payload, editingId })}
+        idPrefix="people-rec"
+      />
     </div>
   );
 }
