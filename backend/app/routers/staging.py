@@ -154,6 +154,53 @@ async def _apply_person_proposal(
     return person.id
 
 
+async def _resolve_person_id(
+    db: AsyncSession,
+    raw_id: Any,
+    raw_name: Any = None,
+) -> uuid.UUID | None:
+    """Resolve an explicit UUID or unambiguously match a person by name, alias, or relation."""
+    pid = parse_uuid(raw_id)
+    if pid is not None:
+        exists = (
+            await db.execute(
+                select(Person.id).where(Person.id == pid, Person.archived_at.is_(None))
+            )
+        ).scalar_one_or_none()
+        if exists is not None:
+            return pid
+
+    needle = str(raw_name).strip().lower() if raw_name else ""
+    if not needle:
+        return None
+
+    people = (
+        await db.execute(select(Person).where(Person.archived_at.is_(None)))
+    ).scalars().all()
+
+    exact_names = [p.id for p in people if p.display_name.strip().lower() == needle]
+    if len(exact_names) == 1:
+        return exact_names[0]
+
+    exact_aliases = [
+        p.id for p in people if any(a.strip().lower() == needle for a in (p.aliases or []))
+    ]
+    if len(exact_aliases) == 1:
+        return exact_aliases[0]
+
+    exact_relations = [
+        p.id for p in people if p.relation and p.relation.strip().lower() == needle
+    ]
+    if len(exact_relations) == 1:
+        return exact_relations[0]
+
+    partial_names = [p.id for p in people if needle in p.display_name.strip().lower()]
+    if len(partial_names) == 1:
+        return partial_names[0]
+
+    return None
+
+
 async def _apply_event_proposal(
     db: AsyncSession,
     proposal: StagingProposal,
@@ -171,10 +218,16 @@ async def _apply_event_proposal(
     valid_links: list[tuple[uuid.UUID, str]] = []
     seen_ids: set[uuid.UUID] = set()
     for item in raw_people:
-        pid = parse_uuid(item.get("person_id") if isinstance(item, dict) else None)
+        if not isinstance(item, dict):
+            continue
+        pid = await _resolve_person_id(
+            db,
+            item.get("person_id"),
+            item.get("person_name") or item.get("role"),
+        )
         if pid is not None and pid not in seen_ids:
             seen_ids.add(pid)
-            role = (item.get("role") or "participant") if isinstance(item, dict) else "participant"
+            role = item.get("role") or "participant"
             valid_links.append((pid, role))
 
     await ensure_people_exist(db, [pid for pid, _ in valid_links])
@@ -201,7 +254,7 @@ async def _apply_task_proposal(
     proposal: StagingProposal,
     data: dict[str, Any],
 ) -> uuid.UUID:
-    person_id = parse_uuid(data.get("person_id"))
+    person_id = await _resolve_person_id(db, data.get("person_id"), data.get("person_name"))
     if person_id is not None:
         await ensure_people_exist(db, [person_id])
 
@@ -253,7 +306,11 @@ async def _apply_record_proposal(
     for item in raw_people:
         if not isinstance(item, dict):
             continue
-        pid = parse_uuid(item.get("person_id"))
+        pid = await _resolve_person_id(
+            db,
+            item.get("person_id"),
+            item.get("person_name") or item.get("role"),
+        )
         role = item.get("role") or "subject"
         if pid is not None and (pid, role) not in seen_pairs:
             seen_pairs.add((pid, role))

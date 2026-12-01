@@ -71,6 +71,8 @@ def enforce_routing_guardrails(
             pid = parse_uuid(task.person_id)
             if pid is None or pid not in valid_person_ids:
                 unresolved_person = True
+        elif task.person_name and task.person_name.strip():
+            unresolved_person = True
         if has_alerts or unresolved_person:
             task.routing = "needs_review"
 
@@ -196,6 +198,7 @@ def _stage_task_proposal(
         "due_at": task.due_at.isoformat() if task.due_at else None,
         "priority": task.priority,
         "person_id": str(pid) if (pid and pid in valid_person_ids) else None,
+        "person_name": task.person_name,
     }
     if embedding is not None:
         proposed["embedding"] = embedding

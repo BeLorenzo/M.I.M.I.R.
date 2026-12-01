@@ -19,6 +19,8 @@ import { formatDate } from "../lib/format";
 import type { Person, RecordItem } from "../types/api";
 
 type SentimentFilter = "all" | "sul_cazzo" | "neutral" | "top";
+type ViewMode = "people" | "diary";
+type DiaryFilter = "all" | "rant" | "gifts" | "facts" | "unlinked";
 
 function sentimentBadge(sentiment: number | null) {
   if (sentiment === null || sentiment === undefined) {
@@ -31,8 +33,105 @@ function sentimentBadge(sentiment: number | null) {
   return { label: "+2 Top", cls: "bg-emerald-500/20 text-emerald-400" };
 }
 
+function RecordCard({
+  rec,
+  peopleById,
+  onDelete,
+  showLinkedPeople = false,
+}: {
+  rec: RecordItem;
+  peopleById: Map<string, Person>;
+  onDelete: (id: string) => void;
+  showLinkedPeople?: boolean;
+}) {
+  const isGift = rec.kind === "gift_given" || rec.kind === "gift_idea";
+  const isRant = rec.kind === "rant";
+  const anger = Number(rec.attributes?.anger_level ?? 0);
+  const coolDown = rec.attributes?.cool_down_action
+    ? String(rec.attributes.cool_down_action)
+    : null;
+  const occasion = rec.attributes?.occasion ? String(rec.attributes.occasion) : null;
+
+  return (
+    <div className="rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3.5">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isGift ? (
+            <Gift className="h-4 w-4 text-emerald-400" />
+          ) : isRant ? (
+            <Flame className="h-4 w-4 text-rose-500" />
+          ) : (
+            <StickyNote className="h-4 w-4 text-sky-400" />
+          )}
+          <span className="text-xs font-bold uppercase text-[var(--mimir-muted)]">{rec.kind}</span>
+          {occasion ? (
+            <span className="rounded-full bg-[var(--mimir-surface)] px-2 py-0.5 text-[11px] text-[var(--mimir-muted)]">
+              {occasion}
+            </span>
+          ) : null}
+          {rec.occurred_on ? (
+            <span className="text-xs text-[var(--mimir-muted)]">· {formatDate(rec.occurred_on)}</span>
+          ) : null}
+        </div>
+        <button
+          type="button"
+          onClick={() => onDelete(rec.id)}
+          aria-label={`Elimina ${rec.title}`}
+          className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
+        >
+          <Trash2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      <p className="mt-1 font-semibold">{rec.title}</p>
+      {rec.summary ? <p className="mt-1 text-sm text-[var(--mimir-muted)]">{rec.summary}</p> : null}
+
+      {showLinkedPeople && rec.people.length > 0 ? (
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {rec.people.map((link) => {
+            const person = peopleById.get(link.person_id);
+            return (
+              <span
+                key={`${link.person_id}-${link.role}`}
+                className="rounded-full bg-[var(--mimir-surface)] px-2.5 py-0.5 text-xs font-medium"
+              >
+                {person ? person.display_name : link.person_id} ({link.role})
+              </span>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {isRant && anger > 0 ? (
+        <div className="mt-2 space-y-1.5">
+          <div className="flex items-center gap-2 text-xs font-semibold text-rose-400">
+            <span>Livello rabbia: {anger}/5</span>
+            <div className="flex gap-1">
+              {[1, 2, 3, 4, 5].map((lvl) => (
+                <span
+                  key={lvl}
+                  className={`h-2 w-4 rounded-sm ${
+                    lvl <= anger ? "bg-rose-500" : "bg-slate-600/40"
+                  }`}
+                />
+              ))}
+            </div>
+          </div>
+          {coolDown ? (
+            <p className="rounded-lg bg-[var(--mimir-surface)] px-2.5 py-1.5 text-xs text-[var(--mimir-muted)]">
+              <strong>A mente fredda:</strong> {coolDown}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export function PeopleView() {
   const queryClient = useQueryClient();
+  const [viewMode, setViewMode] = useState<ViewMode>("people");
+  const [diaryFilter, setDiaryFilter] = useState<DiaryFilter>("all");
   const [searchQ, setSearchQ] = useState("");
   const [sentimentFilter, setSentimentFilter] = useState<SentimentFilter>("all");
   const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
@@ -50,11 +149,17 @@ export function PeopleView() {
   // Add Record Modal
   const [recordModalOpen, setRecordModalOpen] = useState(false);
   const [rKind, setRKind] = useState("note");
+  const [rPersonId, setRPersonId] = useState<string>("");
   const [rTitle, setRTitle] = useState("");
   const [rSummary, setRSummary] = useState("");
   const [rDate, setRDate] = useState("");
   const [rAnger, setRAnger] = useState(3);
   const [rOccasion, setROccasion] = useState("");
+
+  const allPeopleQuery = useQuery({
+    queryKey: ["people"],
+    queryFn: () => api.listPeople(),
+  });
 
   const peopleQuery = useQuery({
     queryKey: ["people", searchQ, sentimentFilter],
@@ -68,12 +173,20 @@ export function PeopleView() {
   });
 
   const people = peopleQuery.data ?? [];
+  const allPeople = allPeopleQuery.data ?? people;
+  const peopleById = new Map(allPeople.map((p) => [p.id, p]));
   const activePerson = people.find((p) => p.id === selectedPersonId) ?? null;
 
   const timelineQuery = useQuery({
     queryKey: ["records", "person", activePerson?.id],
     queryFn: () => api.listRecords({ person_id: activePerson!.id }),
-    enabled: Boolean(activePerson),
+    enabled: viewMode === "people" && Boolean(activePerson),
+  });
+
+  const allRecordsQuery = useQuery({
+    queryKey: ["records", "all"],
+    queryFn: () => api.listRecords(),
+    enabled: viewMode === "diary",
   });
 
   const savePersonMutation = useMutation({
@@ -149,8 +262,9 @@ export function PeopleView() {
     });
   };
 
-  const openNewRecord = () => {
+  const openNewRecord = (defaultPersonId?: string) => {
     setRKind("note");
+    setRPersonId(defaultPersonId ?? "");
     setRTitle("");
     setRSummary("");
     setRDate("");
@@ -161,7 +275,6 @@ export function PeopleView() {
 
   const submitRecord = (e: FormEvent) => {
     e.preventDefault();
-    if (!activePerson) return;
     const attributes: Record<string, unknown> = {};
     if (rKind === "rant") {
       attributes.anger_level = rAnger;
@@ -176,33 +289,128 @@ export function PeopleView() {
       summary: rSummary.trim() || null,
       occurred_on: rDate || null,
       attributes,
-      people: [
-        {
-          person_id: activePerson.id,
-          role: rKind.startsWith("gift") ? "recipient" : "subject",
-        },
-      ],
+      people: rPersonId
+        ? [
+            {
+              person_id: rPersonId,
+              role: rKind.startsWith("gift") ? "recipient" : "subject",
+            },
+          ]
+        : [],
     });
   };
 
   const records = timelineQuery.data ?? [];
+  const diaryRecords = (allRecordsQuery.data ?? []).filter((rec) => {
+    if (diaryFilter === "rant") return rec.kind === "rant";
+    if (diaryFilter === "gifts") return rec.kind === "gift_given" || rec.kind === "gift_idea";
+    if (diaryFilter === "facts") return ["fact", "preference", "note"].includes(rec.kind);
+    if (diaryFilter === "unlinked") return rec.people.length === 0;
+    return true;
+  });
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h1 className="text-xl font-bold">Persone &amp; Personal CRM</h1>
+          <h1 className="text-xl font-bold">Persone &amp; Diario</h1>
         </div>
-        <button
-          type="button"
-          onClick={openNewPerson}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
-        >
-          <UserPlus className="h-4 w-4" />
-          <span>Nuova persona</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-1">
+            <button
+              type="button"
+              onClick={() => setViewMode("people")}
+              className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${
+                viewMode === "people"
+                  ? "bg-[var(--mimir-accent)] text-white"
+                  : "text-[var(--mimir-muted)]"
+              }`}
+            >
+              Rubrica Persone
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("diary")}
+              className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${
+                viewMode === "diary"
+                  ? "bg-[var(--mimir-accent)] text-white"
+                  : "text-[var(--mimir-muted)]"
+              }`}
+            >
+              Diario &amp; Sfoghi
+            </button>
+          </div>
+
+          {viewMode === "people" ? (
+            <button
+              type="button"
+              onClick={openNewPerson}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>Nuova persona</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => openNewRecord()}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Nuovo record</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {viewMode === "diary" ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {[
+              { id: "all", label: "Tutti" },
+              { id: "rant", label: "Sfoghi (rant)" },
+              { id: "gifts", label: "Regali" },
+              { id: "facts", label: "Fatti & Note" },
+              { id: "unlinked", label: "Senza persona" },
+            ].map((chip) => (
+              <button
+                key={chip.id}
+                type="button"
+                onClick={() => setDiaryFilter(chip.id as DiaryFilter)}
+                className={`min-h-10 rounded-xl px-3 text-xs font-semibold ${
+                  diaryFilter === chip.id
+                    ? "bg-[var(--mimir-accent)] text-white"
+                    : "border border-[var(--mimir-border)] bg-[var(--mimir-surface)] text-[var(--mimir-muted)]"
+                }`}
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+
+          {allRecordsQuery.isLoading ? (
+            <p className="text-sm text-[var(--mimir-muted)]">Caricamento diario...</p>
+          ) : diaryRecords.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-10 text-center text-sm text-[var(--mimir-muted)]">
+              Nessun record o sfogo trovato con questo filtro.
+            </div>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {diaryRecords.map((rec) => (
+                <RecordCard
+                  key={rec.id}
+                  rec={rec}
+                  peopleById={peopleById}
+                  onDelete={(id) => deleteRecordMutation.mutate(id)}
+                  showLinkedPeople
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
 
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -365,7 +573,7 @@ export function PeopleView() {
                 </h3>
                 <button
                   type="button"
-                  onClick={openNewRecord}
+                  onClick={() => openNewRecord(activePerson.id)}
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-surface-2)] px-3 text-xs font-semibold hover:opacity-85"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -381,83 +589,22 @@ export function PeopleView() {
                 </p>
               ) : (
                 <div className="space-y-3">
-                  {records.map((rec: RecordItem) => {
-                    const isGift = rec.kind === "gift_given" || rec.kind === "gift_idea";
-                    const isRant = rec.kind === "rant";
-                    const anger = Number(rec.attributes?.anger_level ?? 0);
-                    const coolDown = rec.attributes?.cool_down_action
-                      ? String(rec.attributes.cool_down_action)
-                      : null;
-
-                    return (
-                      <div
-                        key={rec.id}
-                        className="rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3.5"
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            {isGift ? (
-                              <Gift className="h-4 w-4 text-emerald-400" />
-                            ) : isRant ? (
-                              <Flame className="h-4 w-4 text-rose-500" />
-                            ) : (
-                              <StickyNote className="h-4 w-4 text-sky-400" />
-                            )}
-                            <span className="text-xs font-bold uppercase text-[var(--mimir-muted)]">
-                              {rec.kind}
-                            </span>
-                            {rec.occurred_on ? (
-                              <span className="text-xs text-[var(--mimir-muted)]">
-                                · {formatDate(rec.occurred_on)}
-                              </span>
-                            ) : null}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => deleteRecordMutation.mutate(rec.id)}
-                            aria-label={`Elimina ${rec.title}`}
-                            className="inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-
-                        <p className="mt-1 font-semibold">{rec.title}</p>
-                        {rec.summary ? (
-                          <p className="mt-1 text-sm text-[var(--mimir-muted)]">{rec.summary}</p>
-                        ) : null}
-
-                        {isRant && anger > 0 ? (
-                          <div className="mt-2 space-y-1.5">
-                            <div className="flex items-center gap-2 text-xs font-semibold text-rose-400">
-                              <span>Livello rabbia: {anger}/5</span>
-                              <div className="flex gap-1">
-                                {[1, 2, 3, 4, 5].map((lvl) => (
-                                  <span
-                                    key={lvl}
-                                    className={`h-2 w-4 rounded-sm ${
-                                      lvl <= anger ? "bg-rose-500" : "bg-slate-600/40"
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                            {coolDown ? (
-                              <p className="rounded-lg bg-[var(--mimir-surface)] px-2.5 py-1.5 text-xs text-[var(--mimir-muted)]">
-                                <strong>A mente fredda:</strong> {coolDown}
-                              </p>
-                            ) : null}
-                          </div>
-                        ) : null}
-                      </div>
-                    );
-                  })}
+                  {records.map((rec: RecordItem) => (
+                    <RecordCard
+                      key={rec.id}
+                      rec={rec}
+                      peopleById={peopleById}
+                      onDelete={(id) => deleteRecordMutation.mutate(id)}
+                    />
+                  ))}
                 </div>
               )}
             </div>
           )}
         </div>
       </div>
+        </>
+      )}
 
       {/* Person Modal */}
       <ModalDialog
@@ -575,9 +722,31 @@ export function PeopleView() {
       <ModalDialog
         open={recordModalOpen}
         onClose={() => setRecordModalOpen(false)}
-        title={`Nuovo record per ${activePerson?.display_name ?? ""}`}
+        title={
+          rPersonId && peopleById.has(rPersonId)
+            ? `Nuovo record per ${peopleById.get(rPersonId)!.display_name}`
+            : "Nuovo record / sfogo"
+        }
       >
         <form onSubmit={submitRecord} className="space-y-4">
+          <div>
+            <label htmlFor="rec-person" className="mb-1 block text-sm font-medium">
+              Persona collegata (opzionale)
+            </label>
+            <select
+              id="rec-person"
+              value={rPersonId}
+              onChange={(e) => setRPersonId(e.target.value)}
+              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+            >
+              <option value="">Nessuna persona (nota / sfogo generico)</option>
+              {allPeople.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.display_name}
+                </option>
+              ))}
+            </select>
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="rec-kind" className="mb-1 block text-sm font-medium">

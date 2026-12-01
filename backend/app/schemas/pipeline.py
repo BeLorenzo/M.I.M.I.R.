@@ -148,6 +148,7 @@ class TaskRoutingDecision(BaseModel):
     due_at: datetime | None = None
     priority: int = Field(default=0, ge=0, le=2)
     person_id: str | None = None
+    person_name: str | None = None
     alerts: list[ProposalAlert] = Field(default_factory=list)
 
 

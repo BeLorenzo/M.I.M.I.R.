@@ -30,7 +30,7 @@ const NAV_ITEMS: Array<{ id: AppTab; label: string; shortLabel: string; icon: ty
   { id: "inbox", label: "Inbox Conferme", shortLabel: "Inbox", icon: Inbox },
   { id: "agenda", label: "Agenda & Liste", shortLabel: "Agenda", icon: CalendarCheck2 },
   { id: "ideas", label: "Idee", shortLabel: "Idee", icon: Lightbulb },
-  { id: "people", label: "Persone (CRM)", shortLabel: "Persone", icon: Users },
+  { id: "people", label: "Persone & Diario", shortLabel: "Persone", icon: Users },
   { id: "settings", label: "Costi & Cerca", shortLabel: "Costi", icon: Settings },
 ];
 
