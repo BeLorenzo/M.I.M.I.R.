@@ -1,26 +1,32 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
   ArrowLeft,
+  Calendar,
+  CheckSquare,
   Edit3,
-  Flame,
-  Gift,
+  MapPin,
   Plus,
   Search,
+  Square,
   StickyNote,
   Trash2,
   UserPlus,
   Users,
 } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
+import { RecordCard } from "../components/RecordCard";
 import { api } from "../lib/api";
-import { formatDate } from "../lib/format";
-import type { Person, RecordItem } from "../types/api";
+import { formatDateTime } from "../lib/format";
+import type { EventItem, Person, RecordItem, TaskItem } from "../types/api";
 
 type SentimentFilter = "all" | "sul_cazzo" | "neutral" | "top";
-type ViewMode = "people" | "diary";
-type DiaryFilter = "all" | "rant" | "gifts" | "facts" | "unlinked";
+
+interface PeopleViewProps {
+  focusedPersonId?: string | null;
+  onClearFocusedPerson?: () => void;
+}
 
 function sentimentBadge(sentiment: number | null) {
   if (sentiment === null || sentiment === undefined) {
@@ -33,108 +39,13 @@ function sentimentBadge(sentiment: number | null) {
   return { label: "+2 Top", cls: "bg-emerald-500/20 text-emerald-400" };
 }
 
-function RecordCard({
-  rec,
-  peopleById,
-  onDelete,
-  showLinkedPeople = false,
-}: {
-  rec: RecordItem;
-  peopleById: Map<string, Person>;
-  onDelete: (id: string) => void;
-  showLinkedPeople?: boolean;
-}) {
-  const isGift = rec.kind === "gift_given" || rec.kind === "gift_idea";
-  const isRant = rec.kind === "rant";
-  const anger = Number(rec.attributes?.anger_level ?? 0);
-  const coolDown = rec.attributes?.cool_down_action
-    ? String(rec.attributes.cool_down_action)
-    : null;
-  const occasion = rec.attributes?.occasion ? String(rec.attributes.occasion) : null;
-
-  return (
-    <div className="rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3.5">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {isGift ? (
-            <Gift className="h-4 w-4 text-emerald-400" />
-          ) : isRant ? (
-            <Flame className="h-4 w-4 text-rose-500" />
-          ) : (
-            <StickyNote className="h-4 w-4 text-sky-400" />
-          )}
-          <span className="text-xs font-bold uppercase text-[var(--mimir-muted)]">{rec.kind}</span>
-          {occasion ? (
-            <span className="rounded-full bg-[var(--mimir-surface)] px-2 py-0.5 text-[11px] text-[var(--mimir-muted)]">
-              {occasion}
-            </span>
-          ) : null}
-          {rec.occurred_on ? (
-            <span className="text-xs text-[var(--mimir-muted)]">· {formatDate(rec.occurred_on)}</span>
-          ) : null}
-        </div>
-        <button
-          type="button"
-          onClick={() => onDelete(rec.id)}
-          aria-label={`Elimina ${rec.title}`}
-          className="inline-flex min-h-9 min-w-9 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </button>
-      </div>
-
-      <p className="mt-1 font-semibold">{rec.title}</p>
-      {rec.summary ? <p className="mt-1 text-sm text-[var(--mimir-muted)]">{rec.summary}</p> : null}
-
-      {showLinkedPeople && rec.people.length > 0 ? (
-        <div className="mt-2 flex flex-wrap gap-1.5">
-          {rec.people.map((link) => {
-            const person = peopleById.get(link.person_id);
-            return (
-              <span
-                key={`${link.person_id}-${link.role}`}
-                className="rounded-full bg-[var(--mimir-surface)] px-2.5 py-0.5 text-xs font-medium"
-              >
-                {person ? person.display_name : link.person_id} ({link.role})
-              </span>
-            );
-          })}
-        </div>
-      ) : null}
-
-      {isRant && anger > 0 ? (
-        <div className="mt-2 space-y-1.5">
-          <div className="flex items-center gap-2 text-xs font-semibold text-rose-400">
-            <span>Livello rabbia: {anger}/5</span>
-            <div className="flex gap-1">
-              {[1, 2, 3, 4, 5].map((lvl) => (
-                <span
-                  key={lvl}
-                  className={`h-2 w-4 rounded-sm ${
-                    lvl <= anger ? "bg-rose-500" : "bg-slate-600/40"
-                  }`}
-                />
-              ))}
-            </div>
-          </div>
-          {coolDown ? (
-            <p className="rounded-lg bg-[var(--mimir-surface)] px-2.5 py-1.5 text-xs text-[var(--mimir-muted)]">
-              <strong>A mente fredda:</strong> {coolDown}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-export function PeopleView() {
+export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleViewProps) {
   const queryClient = useQueryClient();
-  const [viewMode, setViewMode] = useState<ViewMode>("people");
-  const [diaryFilter, setDiaryFilter] = useState<DiaryFilter>("all");
   const [searchQ, setSearchQ] = useState("");
   const [sentimentFilter, setSentimentFilter] = useState<SentimentFilter>("all");
-  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(null);
+  const [selectedPersonId, setSelectedPersonId] = useState<string | null>(
+    focusedPersonId ?? null
+  );
 
   // Person Modal
   const [personModalOpen, setPersonModalOpen] = useState(false);
@@ -156,6 +67,15 @@ export function PeopleView() {
   const [rAnger, setRAnger] = useState(3);
   const [rOccasion, setROccasion] = useState("");
 
+  useEffect(() => {
+    if (focusedPersonId) {
+      setSearchQ("");
+      setSentimentFilter("all");
+      setSelectedPersonId(focusedPersonId);
+      onClearFocusedPerson?.();
+    }
+  }, [focusedPersonId, onClearFocusedPerson]);
+
   const allPeopleQuery = useQuery({
     queryKey: ["people"],
     queryFn: () => api.listPeople(),
@@ -175,18 +95,27 @@ export function PeopleView() {
   const people = peopleQuery.data ?? [];
   const allPeople = allPeopleQuery.data ?? people;
   const peopleById = new Map(allPeople.map((p) => [p.id, p]));
-  const activePerson = people.find((p) => p.id === selectedPersonId) ?? null;
+  const activePerson =
+    people.find((p) => p.id === selectedPersonId) ??
+    allPeople.find((p) => p.id === selectedPersonId) ??
+    null;
+
+  const personEventsQuery = useQuery({
+    queryKey: ["events", "person", activePerson?.id],
+    queryFn: () => api.listEvents({ person_id: activePerson!.id }),
+    enabled: Boolean(activePerson),
+  });
+
+  const personTasksQuery = useQuery({
+    queryKey: ["tasks", "person", activePerson?.id],
+    queryFn: () => api.listTasks({ person_id: activePerson!.id }),
+    enabled: Boolean(activePerson),
+  });
 
   const timelineQuery = useQuery({
     queryKey: ["records", "person", activePerson?.id],
     queryFn: () => api.listRecords({ person_id: activePerson!.id }),
-    enabled: viewMode === "people" && Boolean(activePerson),
-  });
-
-  const allRecordsQuery = useQuery({
-    queryKey: ["records", "all"],
-    queryFn: () => api.listRecords(),
-    enabled: viewMode === "diary",
+    enabled: Boolean(activePerson),
   });
 
   const savePersonMutation = useMutation({
@@ -207,6 +136,21 @@ export function PeopleView() {
     onSuccess: async () => {
       setSelectedPersonId(null);
       await queryClient.invalidateQueries({ queryKey: ["people"] });
+    },
+  });
+
+  const toggleTaskMutation = useMutation({
+    mutationFn: ({ id, is_completed }: { id: string; is_completed: boolean }) =>
+      api.updateTask(id, { is_completed }),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    },
+  });
+
+  const deleteTaskMutation = useMutation({
+    mutationFn: (id: string) => api.deleteTask(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
 
@@ -300,117 +244,27 @@ export function PeopleView() {
     });
   };
 
+  const personEvents = personEventsQuery.data ?? [];
+  const personTasks = personTasksQuery.data ?? [];
   const records = timelineQuery.data ?? [];
-  const diaryRecords = (allRecordsQuery.data ?? []).filter((rec) => {
-    if (diaryFilter === "rant") return rec.kind === "rant";
-    if (diaryFilter === "gifts") return rec.kind === "gift_given" || rec.kind === "gift_idea";
-    if (diaryFilter === "facts") return ["fact", "preference", "note"].includes(rec.kind);
-    if (diaryFilter === "unlinked") return rec.people.length === 0;
-    return true;
-  });
+  const nowMs = Date.now();
 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Users className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h1 className="text-xl font-bold">Persone &amp; Diario</h1>
+          <h1 className="text-xl font-bold">Persone</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-1">
-            <button
-              type="button"
-              onClick={() => setViewMode("people")}
-              className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${
-                viewMode === "people"
-                  ? "bg-[var(--mimir-accent)] text-white"
-                  : "text-[var(--mimir-muted)]"
-              }`}
-            >
-              Rubrica Persone
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("diary")}
-              className={`min-h-9 rounded-lg px-3 text-xs font-semibold transition ${
-                viewMode === "diary"
-                  ? "bg-[var(--mimir-accent)] text-white"
-                  : "text-[var(--mimir-muted)]"
-              }`}
-            >
-              Diario &amp; Sfoghi
-            </button>
-          </div>
-
-          {viewMode === "people" ? (
-            <button
-              type="button"
-              onClick={openNewPerson}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
-            >
-              <UserPlus className="h-4 w-4" />
-              <span>Nuova persona</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => openNewRecord()}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
-            >
-              <Plus className="h-4 w-4" />
-              <span>Nuovo record</span>
-            </button>
-          )}
-        </div>
+        <button
+          type="button"
+          onClick={openNewPerson}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
+        >
+          <UserPlus className="h-4 w-4" />
+          <span>Nuova persona</span>
+        </button>
       </div>
-
-      {viewMode === "diary" ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap gap-1.5">
-            {[
-              { id: "all", label: "Tutti" },
-              { id: "rant", label: "Sfoghi (rant)" },
-              { id: "gifts", label: "Regali" },
-              { id: "facts", label: "Fatti & Note" },
-              { id: "unlinked", label: "Senza persona" },
-            ].map((chip) => (
-              <button
-                key={chip.id}
-                type="button"
-                onClick={() => setDiaryFilter(chip.id as DiaryFilter)}
-                className={`min-h-10 rounded-xl px-3 text-xs font-semibold ${
-                  diaryFilter === chip.id
-                    ? "bg-[var(--mimir-accent)] text-white"
-                    : "border border-[var(--mimir-border)] bg-[var(--mimir-surface)] text-[var(--mimir-muted)]"
-                }`}
-              >
-                {chip.label}
-              </button>
-            ))}
-          </div>
-
-          {allRecordsQuery.isLoading ? (
-            <p className="text-sm text-[var(--mimir-muted)]">Caricamento diario...</p>
-          ) : diaryRecords.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-10 text-center text-sm text-[var(--mimir-muted)]">
-              Nessun record o sfogo trovato con questo filtro.
-            </div>
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              {diaryRecords.map((rec) => (
-                <RecordCard
-                  key={rec.id}
-                  rec={rec}
-                  peopleById={peopleById}
-                  onDelete={(id) => deleteRecordMutation.mutate(id)}
-                  showLinkedPeople
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      ) : (
-        <>
 
       {/* Filters */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -491,20 +345,20 @@ export function PeopleView() {
           )}
         </div>
 
-        {/* Person Detail & Timeline */}
+        {/* Person Hub: Events + Tasks + Timeline */}
         <div className={`lg:col-span-7 ${activePerson ? "block" : "hidden lg:block"}`}>
           {!activePerson ? (
             <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-12 text-center text-sm text-[var(--mimir-muted)]">
-              Seleziona una persona per vedere regali, fatti e storico sfoghi.
+              Seleziona una persona per vedere eventi, task, regali e diario collegati.
             </div>
           ) : (
-            <div className="space-y-4 rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
+            <div className="space-y-5 rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-4 shadow-sm sm:p-5">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <button
                     type="button"
                     onClick={() => setSelectedPersonId(null)}
-                    className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-[var(--mimir-accent)] lg:hidden"
+                    className="mb-2 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[var(--mimir-accent)] lg:hidden"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>Torna alla lista</span>
@@ -534,6 +388,22 @@ export function PeopleView() {
                       ))}
                     </div>
                   ) : null}
+
+                  {/* Summary stat pills */}
+                  <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--mimir-surface-2)] px-2.5 py-1 font-medium">
+                      <Calendar className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
+                      <span>{personEvents.length} eventi</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--mimir-surface-2)] px-2.5 py-1 font-medium">
+                      <CheckSquare className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
+                      <span>{personTasks.filter((t) => !t.is_completed).length} task aperti</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--mimir-surface-2)] px-2.5 py-1 font-medium">
+                      <StickyNote className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
+                      <span>{records.length} note/diario</span>
+                    </span>
+                  </div>
                 </div>
 
                 <div className="flex items-center gap-1.5">
@@ -567,44 +437,181 @@ export function PeopleView() {
                 </div>
               ) : null}
 
-              <div className="flex items-center justify-between border-t border-[var(--mimir-border)] pt-4">
-                <h3 className="text-sm font-bold uppercase tracking-wide text-[var(--mimir-muted)]">
-                  Timeline Regali, Sfoghi &amp; Fatti
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => openNewRecord(activePerson.id)}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-surface-2)] px-3 text-xs font-semibold hover:opacity-85"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Aggiungi</span>
-                </button>
-              </div>
-
-              {timelineQuery.isLoading ? (
-                <p className="text-sm text-[var(--mimir-muted)]">Caricamento timeline...</p>
-              ) : records.length === 0 ? (
-                <p className="text-sm text-[var(--mimir-muted)]">
-                  Nessun episodio, regalo o nota salvata per questa persona.
-                </p>
-              ) : (
-                <div className="space-y-3">
-                  {records.map((rec: RecordItem) => (
-                    <RecordCard
-                      key={rec.id}
-                      rec={rec}
-                      peopleById={peopleById}
-                      onDelete={(id) => deleteRecordMutation.mutate(id)}
-                    />
-                  ))}
+              {/* 1. Eventi collegati */}
+              <section className="space-y-2.5 border-t border-[var(--mimir-border)] pt-4">
+                <div className="flex items-center gap-2">
+                  <Calendar className="h-4 w-4 text-[var(--mimir-accent)]" />
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--mimir-muted)]">
+                    Eventi collegati ({personEvents.length})
+                  </h3>
                 </div>
-              )}
+
+                {personEventsQuery.isLoading ? (
+                  <p className="text-sm text-[var(--mimir-muted)]">Caricamento eventi...</p>
+                ) : personEvents.length === 0 ? (
+                  <p className="text-xs text-[var(--mimir-muted)]">
+                    Nessun evento collegato a {activePerson.display_name}.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {personEvents.map((ev: EventItem) => {
+                      const isPast = new Date(ev.end_at).getTime() < nowMs;
+                      const roleLabel =
+                        ev.people.find((l) => l.person_id === activePerson.id)?.role ?? null;
+                      return (
+                        <div
+                          key={ev.id}
+                          className={`rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3 ${
+                            isPast ? "opacity-65" : ""
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="font-semibold">{ev.title}</p>
+                            <div className="flex items-center gap-1.5">
+                              {roleLabel ? (
+                                <span className="rounded-full bg-[var(--mimir-surface)] px-2 py-0.5 text-[11px] text-[var(--mimir-muted)]">
+                                  {roleLabel}
+                                </span>
+                              ) : null}
+                              {isPast ? (
+                                <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--mimir-muted)]">
+                                  Passato
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                          <p className="mt-1 text-xs text-[var(--mimir-muted)]">
+                            {formatDateTime(ev.start_at)} → {formatDateTime(ev.end_at)}
+                          </p>
+                          {ev.location ? (
+                            <p className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--mimir-muted)]">
+                              <MapPin className="h-3.5 w-3.5" />
+                              <span>{ev.location}</span>
+                            </p>
+                          ) : null}
+                          {ev.description ? (
+                            <p className="mt-1 text-xs text-[var(--mimir-muted)]">{ev.description}</p>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              {/* 2. Task collegati */}
+              <section className="space-y-2.5 border-t border-[var(--mimir-border)] pt-4">
+                <div className="flex items-center gap-2">
+                  <CheckSquare className="h-4 w-4 text-[var(--mimir-accent)]" />
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--mimir-muted)]">
+                    Task collegati ({personTasks.length})
+                  </h3>
+                </div>
+
+                {personTasksQuery.isLoading ? (
+                  <p className="text-sm text-[var(--mimir-muted)]">Caricamento task...</p>
+                ) : personTasks.length === 0 ? (
+                  <p className="text-xs text-[var(--mimir-muted)]">
+                    Nessun task collegato a {activePerson.display_name}.
+                  </p>
+                ) : (
+                  <ul className="space-y-2">
+                    {personTasks.map((t: TaskItem) => (
+                      <li
+                        key={t.id}
+                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 py-2"
+                      >
+                        <div className="flex min-w-0 flex-1 items-center gap-2">
+                          <button
+                            type="button"
+                            aria-label={t.is_completed ? `Riapri ${t.title}` : `Completa ${t.title}`}
+                            onClick={() =>
+                              toggleTaskMutation.mutate({
+                                id: t.id,
+                                is_completed: !t.is_completed,
+                              })
+                            }
+                            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-accent)] hover:bg-[var(--mimir-surface)]"
+                          >
+                            {t.is_completed ? (
+                              <CheckSquare className="h-4 w-4" />
+                            ) : (
+                              <Square className="h-4 w-4 text-[var(--mimir-muted)]" />
+                            )}
+                          </button>
+                          <div className="min-w-0 flex-1">
+                            <p
+                              className={`text-sm font-medium ${
+                                t.is_completed ? "text-[var(--mimir-muted)] line-through" : ""
+                              }`}
+                            >
+                              {t.title}
+                            </p>
+                            <div className="flex items-center gap-2 text-[11px] text-[var(--mimir-muted)]">
+                              <span className="rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 uppercase">
+                                {t.list_group}
+                              </span>
+                              {t.priority > 0 ? (
+                                <span className="font-semibold text-amber-500">
+                                  {t.priority === 2 ? "Alta" : "Media"}
+                                </span>
+                              ) : null}
+                            </div>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => deleteTaskMutation.mutate(t.id)}
+                          aria-label={`Elimina ${t.title}`}
+                          className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              {/* 3. Timeline Diario, Regali & Sfoghi */}
+              <section className="space-y-3 border-t border-[var(--mimir-border)] pt-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--mimir-muted)]">
+                    Timeline Regali, Sfoghi &amp; Fatti ({records.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => openNewRecord(activePerson.id)}
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-surface-2)] px-3 text-xs font-semibold hover:opacity-85"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Aggiungi</span>
+                  </button>
+                </div>
+
+                {timelineQuery.isLoading ? (
+                  <p className="text-sm text-[var(--mimir-muted)]">Caricamento timeline...</p>
+                ) : records.length === 0 ? (
+                  <p className="text-xs text-[var(--mimir-muted)]">
+                    Nessun episodio, regalo o nota salvata per questa persona.
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {records.map((rec: RecordItem) => (
+                      <RecordCard
+                        key={rec.id}
+                        rec={rec}
+                        peopleById={peopleById}
+                        onDelete={(id) => deleteRecordMutation.mutate(id)}
+                      />
+                    ))}
+                  </div>
+                )}
+              </section>
             </div>
           )}
         </div>
       </div>
-        </>
-      )}
 
       {/* Person Modal */}
       <ModalDialog

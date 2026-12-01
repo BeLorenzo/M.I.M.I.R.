@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  History,
   Inbox,
   Loader2,
   Mic,
@@ -48,6 +51,197 @@ function statusBadge(status: RecordingItem["status"]) {
   }
 }
 
+interface RecordingCardProps {
+  rec: RecordingItem;
+  isTranscriptExpanded: boolean;
+  onToggleTranscript: () => void;
+  onOpenInbox: () => void;
+  onReprocess: (id: string) => void;
+  isReprocessing: boolean;
+  onUndo: (args: {
+    recordingId: string;
+    target?: { target_table: string; target_id: string };
+  }) => void;
+  isUndoing: boolean;
+}
+
+function RecordingCard({
+  rec,
+  isTranscriptExpanded,
+  onToggleTranscript,
+  onOpenInbox,
+  onReprocess,
+  isReprocessing,
+  onUndo,
+  isUndoing,
+}: RecordingCardProps) {
+  const badge = statusBadge(rec.status);
+  const activeRefs = (rec.auto_applied_refs || []).filter((r) => !r.undone);
+
+  return (
+    <article className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-4 shadow-sm">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}
+            >
+              {rec.status === "processing" ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : rec.status === "completed" ? (
+                <CheckCircle2 className="h-3 w-3" />
+              ) : rec.status === "failed" ? (
+                <AlertCircle className="h-3 w-3" />
+              ) : (
+                <Clock className="h-3 w-3" />
+              )}
+              {badge.label}
+            </span>
+            <span className="text-xs text-[var(--mimir-muted)]">
+              {formatDateTime(rec.recorded_at)}
+            </span>
+            {rec.duration_sec ? (
+              <span className="font-mono text-xs text-[var(--mimir-muted)]">
+                {formatDuration(rec.duration_sec)}
+              </span>
+            ) : null}
+            {rec.token_usage?.cost_usd_est !== undefined ? (
+              <span className="text-xs text-[var(--mimir-muted)]">
+                {formatUsd(rec.token_usage.cost_usd_est)}
+              </span>
+            ) : null}
+          </div>
+          {rec.summary ? <p className="text-sm leading-relaxed">{rec.summary}</p> : null}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {(rec.status === "partial_auto" || rec.status === "pending_review") && (
+            <button
+              type="button"
+              onClick={onOpenInbox}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 text-xs font-semibold text-amber-500 hover:bg-amber-500/25"
+            >
+              <Inbox className="h-3.5 w-3.5" />
+              <span>Vai in Inbox</span>
+            </button>
+          )}
+          {rec.status === "failed" && (
+            <button
+              type="button"
+              onClick={() => onReprocess(rec.id)}
+              disabled={isReprocessing}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-surface-2)] px-3 text-xs font-semibold hover:opacity-80"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>Riprova</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {rec.error_message ? (
+        <p className="mt-2 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
+          {rec.error_message}
+        </p>
+      ) : null}
+
+      {rec.audio_path ? (
+        <div className="mt-3">
+          <audio
+            controls
+            preload="none"
+            src={`/api/recordings/${rec.id}/audio`}
+            className="h-10 w-full max-w-md"
+          />
+        </div>
+      ) : null}
+
+      {rec.transcript ? (
+        <div className="mt-3">
+          <button
+            type="button"
+            onClick={onToggleTranscript}
+            className="text-xs font-semibold text-[var(--mimir-accent)] hover:underline"
+          >
+            {isTranscriptExpanded ? "Nascondi trascrizione" : "Mostra trascrizione integrale"}
+          </button>
+          {isTranscriptExpanded ? (
+            <p className="mt-2 rounded-xl bg-[var(--mimir-surface-2)] p-3 text-xs leading-relaxed text-[var(--mimir-muted)]">
+              {rec.transcript}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      {/* Auto-commits with 1-tap Undo */}
+      {rec.auto_applied_refs && rec.auto_applied_refs.length > 0 ? (
+        <div className="mt-4 border-t border-[var(--mimir-border)] pt-3">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wide text-[var(--mimir-muted)]">
+              Salvati in automatico
+            </span>
+            {activeRefs.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => onUndo({ recordingId: rec.id })}
+                disabled={isUndoing}
+                className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+                <span>Annulla tutto</span>
+              </button>
+            ) : null}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-2">
+            {rec.auto_applied_refs.map((refItem: AutoAppliedRef) => (
+              <div
+                key={`${refItem.table}-${refItem.id}`}
+                className={`flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[var(--mimir-border)] px-3 py-2 text-sm ${
+                  refItem.undone ? "opacity-50 line-through" : "bg-[var(--mimir-surface-2)]"
+                }`}
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2">
+                  <span className="shrink-0 rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--mimir-muted)]">
+                    {refItem.table}
+                  </span>
+                  <span
+                    title={refItem.title || refItem.id}
+                    className="min-w-0 flex-1 truncate font-medium"
+                  >
+                    {refItem.title || refItem.id}
+                  </span>
+                </div>
+                {!refItem.undone ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUndo({
+                        recordingId: rec.id,
+                        target: {
+                          target_table: refItem.table,
+                          target_id: refItem.id,
+                        },
+                      })
+                    }
+                    disabled={isUndoing}
+                    className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
+                  >
+                    <Undo2 className="h-3.5 w-3.5" />
+                    <span>Annulla</span>
+                  </button>
+                ) : (
+                  <span className="text-xs text-[var(--mimir-muted)]">Annullato</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </article>
+  );
+}
+
 export function HomeView({
   isOnline,
   queuedItems,
@@ -69,6 +263,7 @@ export function HomeView({
   const [captureMsg, setCaptureMsg] = useState<string | null>(null);
   const [captureErr, setCaptureErr] = useState<string | null>(null);
   const [expandedTranscripts, setExpandedTranscripts] = useState<Record<string, boolean>>({});
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
     if (recState !== "recording") return;
@@ -184,7 +379,7 @@ export function HomeView({
           void uploadMutation.mutateAsync({
             blob,
             filename: `rec-web-${Date.now()}.${ext}`,
-            sourceDevice: "web_desktop",
+            sourceDevice: "web_mobile",
           });
         }
       };
@@ -225,17 +420,36 @@ export function HomeView({
     void uploadMutation.mutateAsync({
       blob: file,
       filename: file.name,
-      sourceDevice: "web_desktop",
+      sourceDevice: "web_mobile",
     });
     e.target.value = "";
   };
 
   const recordings = recordingsQuery.data ?? [];
+  const oneDayAgoMs = Date.now() - 24 * 60 * 60 * 1000;
+  let promotedLatestCompleted = false;
+
+  const activeRecentRecordings: RecordingItem[] = [];
+  const historyRecordings: RecordingItem[] = [];
+
+  for (const rec of recordings) {
+    if (rec.status !== "completed") {
+      activeRecentRecordings.push(rec);
+      continue;
+    }
+    const createdMs = new Date(rec.created_at).getTime();
+    if (!promotedLatestCompleted && createdMs >= oneDayAgoMs) {
+      promotedLatestCompleted = true;
+      activeRecentRecordings.push(rec);
+    } else {
+      historyRecordings.push(rec);
+    }
+  }
 
   return (
     <div className="space-y-6">
       {/* Capture Card */}
-      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-4 shadow-sm sm:p-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-lg font-bold">Nuovo Vocale</h1>
@@ -246,19 +460,19 @@ export function HomeView({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
             {recState === "idle" ? (
               <button
                 type="button"
                 onClick={startRecording}
                 disabled={uploadMutation.isPending}
-                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-rose-600 px-5 font-semibold text-white shadow-sm hover:bg-rose-500 disabled:opacity-50"
+                className="inline-flex min-h-14 w-full items-center justify-center gap-2.5 rounded-xl bg-rose-600 px-6 text-base font-semibold text-white shadow-sm hover:bg-rose-500 disabled:opacity-50 sm:min-h-12 sm:w-auto sm:text-sm"
               >
                 <Mic className="h-5 w-5" />
                 <span>REC Web</span>
               </button>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="flex w-full items-center gap-2 sm:w-auto">
                 <span className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3.5 font-mono text-sm font-bold text-rose-500">
                   <span
                     className={`h-2.5 w-2.5 rounded-full bg-rose-500 ${
@@ -278,7 +492,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={stopRecording}
-                  className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-[var(--mimir-accent)] px-4 font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
+                  className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-[var(--mimir-accent)] px-4 font-semibold text-white hover:bg-[var(--mimir-accent-hover)] sm:flex-none"
                 >
                   <Square className="h-4 w-4 fill-current" />
                   <span>Stop &amp; Invia</span>
@@ -298,7 +512,7 @@ export function HomeView({
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadMutation.isPending}
-              className="inline-flex min-h-12 items-center gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-4 text-sm font-semibold hover:opacity-85 disabled:opacity-50"
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-4 text-sm font-semibold hover:opacity-85 disabled:opacity-50 sm:w-auto"
             >
               {uploadMutation.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -383,10 +597,10 @@ export function HomeView({
         </section>
       ) : null}
 
-      {/* Feed "Appena inseriti" & Queue Status */}
+      {/* Attivi & Recenti */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-base font-bold">Feed &ldquo;Appena inseriti&rdquo; &amp; Coda</h2>
+          <h2 className="text-base font-bold">Attivi &amp; Recenti</h2>
           <button
             type="button"
             onClick={() => void recordingsQuery.refetch()}
@@ -405,181 +619,78 @@ export function HomeView({
           <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-8 text-center text-sm text-[var(--mimir-muted)]">
             Nessun vocale ancora elaborato. Premi <strong>REC Web</strong> o carica un audio qui sopra.
           </div>
+        ) : activeRecentRecordings.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-6 text-center text-sm text-[var(--mimir-muted)]">
+            Nessun vocale attivo o delle ultime 24 ore. I vocali già completati sono nella cronologia qui sotto.
+          </div>
         ) : (
           <div className="space-y-4">
-            {recordings.map((rec) => {
-              const badge = statusBadge(rec.status);
-              const activeRefs = (rec.auto_applied_refs || []).filter((r) => !r.undone);
+            {activeRecentRecordings.map((rec) => {
               const isExpanded = Boolean(expandedTranscripts[rec.id]);
               return (
-                <article
+                <RecordingCard
                   key={rec.id}
-                  className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-4 shadow-sm"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
-                          {rec.status === "processing" ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : rec.status === "completed" ? (
-                            <CheckCircle2 className="h-3 w-3" />
-                          ) : rec.status === "failed" ? (
-                            <AlertCircle className="h-3 w-3" />
-                          ) : (
-                            <Clock className="h-3 w-3" />
-                          )}
-                          {badge.label}
-                        </span>
-                        <span className="text-xs text-[var(--mimir-muted)]">
-                          {formatDateTime(rec.recorded_at)}
-                        </span>
-                        {rec.duration_sec ? (
-                          <span className="text-xs font-mono text-[var(--mimir-muted)]">
-                            {formatDuration(rec.duration_sec)}
-                          </span>
-                        ) : null}
-                        {rec.token_usage?.cost_usd_est !== undefined ? (
-                          <span className="text-xs text-[var(--mimir-muted)]">
-                            {formatUsd(rec.token_usage.cost_usd_est)}
-                          </span>
-                        ) : null}
-                      </div>
-                      {rec.summary ? <p className="text-sm leading-relaxed">{rec.summary}</p> : null}
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      {(rec.status === "partial_auto" || rec.status === "pending_review") && (
-                        <button
-                          type="button"
-                          onClick={onOpenInbox}
-                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-amber-500/15 px-3 text-xs font-semibold text-amber-500 hover:bg-amber-500/25"
-                        >
-                          <Inbox className="h-3.5 w-3.5" />
-                          <span>Vai in Inbox</span>
-                        </button>
-                      )}
-                      {rec.status === "failed" && (
-                        <button
-                          type="button"
-                          onClick={() => reprocessMutation.mutate(rec.id)}
-                          disabled={reprocessMutation.isPending}
-                          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-surface-2)] px-3 text-xs font-semibold hover:opacity-80"
-                        >
-                          <RefreshCw className="h-3.5 w-3.5" />
-                          <span>Riprova</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {rec.error_message ? (
-                    <p className="mt-2 rounded-xl bg-rose-500/10 px-3 py-2 text-xs text-rose-500">
-                      {rec.error_message}
-                    </p>
-                  ) : null}
-
-                  {rec.audio_path ? (
-                    <div className="mt-3">
-                      <audio
-                        controls
-                        preload="none"
-                        src={`/api/recordings/${rec.id}/audio`}
-                        className="h-10 w-full max-w-md"
-                      />
-                    </div>
-                  ) : null}
-
-                  {rec.transcript ? (
-                    <div className="mt-3">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setExpandedTranscripts((prev) => ({ ...prev, [rec.id]: !isExpanded }))
-                        }
-                        className="text-xs font-semibold text-[var(--mimir-accent)] hover:underline"
-                      >
-                        {isExpanded ? "Nascondi trascrizione" : "Mostra trascrizione integrale"}
-                      </button>
-                      {isExpanded ? (
-                        <p className="mt-2 rounded-xl bg-[var(--mimir-surface-2)] p-3 text-xs leading-relaxed text-[var(--mimir-muted)]">
-                          {rec.transcript}
-                        </p>
-                      ) : null}
-                    </div>
-                  ) : null}
-
-                  {/* Auto-commits with 1-tap Undo */}
-                  {rec.auto_applied_refs && rec.auto_applied_refs.length > 0 ? (
-                    <div className="mt-4 border-t border-[var(--mimir-border)] pt-3">
-                      <div className="mb-2 flex items-center justify-between">
-                        <span className="text-xs font-semibold uppercase tracking-wide text-[var(--mimir-muted)]">
-                          Salvati in automatico
-                        </span>
-                        {activeRefs.length > 1 ? (
-                          <button
-                            type="button"
-                            onClick={() => undoMutation.mutate({ recordingId: rec.id })}
-                            disabled={undoMutation.isPending}
-                            className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
-                          >
-                            <Undo2 className="h-3.5 w-3.5" />
-                            <span>Annulla tutto</span>
-                          </button>
-                        ) : null}
-                      </div>
-
-                      <div className="grid gap-2 sm:grid-cols-2">
-                        {rec.auto_applied_refs.map((refItem: AutoAppliedRef) => (
-                          <div
-                            key={`${refItem.table}-${refItem.id}`}
-                            className={`flex items-center justify-between gap-2 overflow-hidden rounded-xl border border-[var(--mimir-border)] px-3 py-2 text-sm ${
-                              refItem.undone ? "opacity-50 line-through" : "bg-[var(--mimir-surface-2)]"
-                            }`}
-                          >
-                            <div className="flex min-w-0 flex-1 items-center gap-2">
-                              <span className="shrink-0 rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 text-[10px] font-bold uppercase text-[var(--mimir-muted)]">
-                                {refItem.table}
-                              </span>
-                              <span
-                                title={refItem.title || refItem.id}
-                                className="min-w-0 flex-1 truncate font-medium"
-                              >
-                                {refItem.title || refItem.id}
-                              </span>
-                            </div>
-                            {!refItem.undone ? (
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  undoMutation.mutate({
-                                    recordingId: rec.id,
-                                    target: {
-                                      target_table: refItem.table,
-                                      target_id: refItem.id,
-                                    },
-                                  })
-                                }
-                                disabled={undoMutation.isPending}
-                                className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-rose-500 hover:bg-rose-500/10"
-                              >
-                                <Undo2 className="h-3.5 w-3.5" />
-                                <span>Annulla</span>
-                              </button>
-                            ) : (
-                              <span className="text-xs text-[var(--mimir-muted)]">Annullato</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  ) : null}
-                </article>
+                  rec={rec}
+                  isTranscriptExpanded={isExpanded}
+                  onToggleTranscript={() =>
+                    setExpandedTranscripts((prev) => ({ ...prev, [rec.id]: !isExpanded }))
+                  }
+                  onOpenInbox={onOpenInbox}
+                  onReprocess={(id) => reprocessMutation.mutate(id)}
+                  isReprocessing={reprocessMutation.isPending}
+                  onUndo={(args) => undoMutation.mutate(args)}
+                  isUndoing={undoMutation.isPending}
+                />
               );
             })}
           </div>
         )}
       </section>
+
+      {/* Cronologia vocali completati */}
+      {historyRecordings.length > 0 ? (
+        <section className="space-y-3">
+          <button
+            type="button"
+            onClick={() => setHistoryOpen((open) => !open)}
+            aria-expanded={historyOpen}
+            className="flex min-h-12 w-full items-center justify-between rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-4 py-3 text-left text-sm font-semibold hover:bg-[var(--mimir-surface-2)]"
+          >
+            <span className="flex items-center gap-2">
+              <History className="h-4 w-4 text-[var(--mimir-muted)]" />
+              <span>Cronologia vocali ({historyRecordings.length})</span>
+            </span>
+            {historyOpen ? (
+              <ChevronUp className="h-4 w-4 text-[var(--mimir-muted)]" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-[var(--mimir-muted)]" />
+            )}
+          </button>
+
+          {historyOpen ? (
+            <div className="space-y-4">
+              {historyRecordings.map((rec) => {
+                const isExpanded = Boolean(expandedTranscripts[rec.id]);
+                return (
+                  <RecordingCard
+                    key={rec.id}
+                    rec={rec}
+                    isTranscriptExpanded={isExpanded}
+                    onToggleTranscript={() =>
+                      setExpandedTranscripts((prev) => ({ ...prev, [rec.id]: !isExpanded }))
+                    }
+                    onOpenInbox={onOpenInbox}
+                    onReprocess={(id) => reprocessMutation.mutate(id)}
+                    isReprocessing={reprocessMutation.isPending}
+                    onUndo={(args) => undoMutation.mutate(args)}
+                    isUndoing={undoMutation.isPending}
+                  />
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
     </div>
   );
 }

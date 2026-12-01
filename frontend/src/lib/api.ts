@@ -146,7 +146,19 @@ export const api = {
     apiFetch<void>(`/api/people/${id}`, { method: "DELETE" }),
 
   // Events
-  listEvents: () => apiFetch<EventItem[]>("/api/events?limit=200"),
+  listEvents: (params?: {
+    person_id?: string;
+    from_at?: string;
+    to_at?: string;
+    status?: string;
+  }) => {
+    const sp = new URLSearchParams({ limit: "200" });
+    if (params?.person_id) sp.set("person_id", params.person_id);
+    if (params?.from_at) sp.set("from_at", params.from_at);
+    if (params?.to_at) sp.set("to_at", params.to_at);
+    if (params?.status) sp.set("status", params.status);
+    return apiFetch<EventItem[]>(`/api/events?${sp.toString()}`);
+  },
 
   createEvent: (payload: Record<string, unknown>) =>
     apiFetch<EventItem>("/api/events", { method: "POST", body: JSON.stringify(payload) }),
@@ -158,10 +170,11 @@ export const api = {
     apiFetch<void>(`/api/events/${id}`, { method: "DELETE" }),
 
   // Tasks
-  listTasks: (params?: { list_group?: string; is_completed?: boolean }) => {
+  listTasks: (params?: { list_group?: string; is_completed?: boolean; person_id?: string }) => {
     const sp = new URLSearchParams({ limit: "200" });
     if (params?.list_group) sp.set("list_group", params.list_group);
     if (params?.is_completed !== undefined) sp.set("is_completed", String(params.is_completed));
+    if (params?.person_id) sp.set("person_id", params.person_id);
     return apiFetch<TaskItem[]>(`/api/tasks?${sp.toString()}`);
   },
 

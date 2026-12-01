@@ -4,16 +4,24 @@ import { AppShell, type AppTab } from "./components/AppShell";
 import { LoginView } from "./components/LoginView";
 import { useOfflineSync } from "./hooks/useOfflineSync";
 import { api } from "./lib/api";
-import { AgendaTasksView } from "./views/AgendaTasksView";
+import { AgendaView } from "./views/AgendaView";
+import { DiaryView } from "./views/DiaryView";
 import { HomeView } from "./views/HomeView";
 import { IdeasView } from "./views/IdeasView";
 import { InboxView } from "./views/InboxView";
 import { PeopleView } from "./views/PeopleView";
 import { SettingsCostsView } from "./views/SettingsCostsView";
+import { TasksView } from "./views/TasksView";
 
 export function App() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const [focusedPersonId, setFocusedPersonId] = useState<string | null>(null);
+
+  const openPerson = (personId: string) => {
+    setFocusedPersonId(personId);
+    setActiveTab("people");
+  };
 
   const healthQuery = useQuery({
     queryKey: ["health"],
@@ -105,9 +113,16 @@ export function App() {
         />
       ) : null}
       {activeTab === "inbox" ? <InboxView /> : null}
-      {activeTab === "agenda" ? <AgendaTasksView /> : null}
+      {activeTab === "agenda" ? <AgendaView onOpenPerson={openPerson} /> : null}
+      {activeTab === "tasks" ? <TasksView onOpenPerson={openPerson} /> : null}
       {activeTab === "ideas" ? <IdeasView /> : null}
-      {activeTab === "people" ? <PeopleView /> : null}
+      {activeTab === "people" ? (
+        <PeopleView
+          focusedPersonId={focusedPersonId}
+          onClearFocusedPerson={() => setFocusedPersonId(null)}
+        />
+      ) : null}
+      {activeTab === "diary" ? <DiaryView onOpenPerson={openPerson} /> : null}
       {activeTab === "settings" ? <SettingsCostsView isOnline={isOnline} /> : null}
     </AppShell>
   );

@@ -70,6 +70,14 @@ def _l2_normalize(vec: list[float]) -> list[float]:
     return [x / norm for x in vec]
 
 
+def _thinking_generation_config(level: str) -> dict[str, str] | None:
+    """Build Interactions generation_config with thinking_level when configured."""
+    cleaned = level.strip().lower()
+    if not cleaned:
+        return None
+    return {"thinking_level": cleaned}
+
+
 def _estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
     in_rate, out_rate = _MODEL_PRICING_PER_1M.get(model, (1.50, 7.50))
     return round((input_tokens / 1_000_000.0) * in_rate + (output_tokens / 1_000_000.0) * out_rate, 6)
@@ -157,10 +165,10 @@ class RealGeminiProvider:
                 "Analizza il seguente messaggio vocale ed estrai tutto in JSON secondo lo schema.\n"
                 f"Contesto temporale e rubrica:\n{json.dumps(context_payload, ensure_ascii=False)}"
             )
-            interaction = self._client.interactions.create(
-                model=settings.gemini_step1_model,
-                system_instruction=STEP1_SYSTEM_PROMPT,
-                input=[
+            create_kwargs: dict[str, Any] = {
+                "model": settings.gemini_step1_model,
+                "system_instruction": STEP1_SYSTEM_PROMPT,
+                "input": [
                     {"type": "text", "text": user_prompt},
                     {
                         "type": "audio",
@@ -168,13 +176,17 @@ class RealGeminiProvider:
                         "mime_type": uploaded.mime_type or mime_type,
                     },
                 ],
-                store=False,
-                response_format={
+                "store": False,
+                "response_format": {
                     "type": "text",
                     "mime_type": "application/json",
                     "schema": Step1Extraction.model_json_schema(),
                 },
-            )
+            }
+            gen_cfg = _thinking_generation_config(settings.gemini_step1_thinking_level)
+            if gen_cfg is not None:
+                create_kwargs["generation_config"] = gen_cfg
+            interaction = self._client.interactions.create(**create_kwargs)
             if not interaction.output_text:
                 raise RuntimeError("Empty output_text from Gemini Step 1 interaction")
             extraction = Step1Extraction.model_validate_json(interaction.output_text)
@@ -232,21 +244,25 @@ class RealGeminiProvider:
             "step1_extraction": extraction.model_dump(mode="json"),
             "local_context": local_context,
         }
-        interaction = self._client.interactions.create(
-            model=settings.gemini_step2_model,
-            system_instruction=STEP2_SYSTEM_PROMPT,
-            input=(
+        create_kwargs: dict[str, Any] = {
+            "model": settings.gemini_step2_model,
+            "system_instruction": STEP2_SYSTEM_PROMPT,
+            "input": (
                 "Esegui il cross-check tra l'estrazione vocale e il database storico locale "
                 "e restituisci le decisioni di routing e gli alert.\n"
                 f"{json.dumps(payload, ensure_ascii=False)}"
             ),
-            store=False,
-            response_format={
+            "store": False,
+            "response_format": {
                 "type": "text",
                 "mime_type": "application/json",
                 "schema": Step2Decision.model_json_schema(),
             },
-        )
+        }
+        gen_cfg = _thinking_generation_config(settings.gemini_step2_thinking_level)
+        if gen_cfg is not None:
+            create_kwargs["generation_config"] = gen_cfg
+        interaction = self._client.interactions.create(**create_kwargs)
         if not interaction.output_text:
             raise RuntimeError("Empty output_text from Gemini Step 2 interaction")
         decision = Step2Decision.model_validate_json(interaction.output_text)
