@@ -1,0 +1,116 @@
+import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { AppShell, type AppTab } from "./components/AppShell";
+import { LoginView } from "./components/LoginView";
+import { useOfflineSync } from "./hooks/useOfflineSync";
+import { api } from "./lib/api";
+import { AgendaTasksView } from "./views/AgendaTasksView";
+import { HomeView } from "./views/HomeView";
+import { IdeasView } from "./views/IdeasView";
+import { InboxView } from "./views/InboxView";
+import { PeopleView } from "./views/PeopleView";
+import { SettingsCostsView } from "./views/SettingsCostsView";
+
+export function App() {
+  const queryClient = useQueryClient();
+  const [activeTab, setActiveTab] = useState<AppTab>("home");
+
+  const healthQuery = useQuery({
+    queryKey: ["health"],
+    queryFn: () => api.health(),
+    refetchInterval: 30_000,
+    retry: false,
+  });
+
+  const isOnline = healthQuery.isSuccess && healthQuery.data?.status === "ok";
+
+  const authQuery = useQuery({
+    queryKey: ["auth", "me"],
+    queryFn: () => api.me(),
+    retry: false,
+    enabled: isOnline,
+  });
+
+  const isAuthenticated = Boolean(authQuery.data?.authenticated);
+
+  const inboxCountQuery = useQuery({
+    queryKey: ["staging", "pending"],
+    queryFn: () => api.listStaging("pending"),
+    enabled: isAuthenticated,
+    refetchInterval: 30_000,
+  });
+
+  const {
+    queuedItems,
+    isSyncing,
+    syncError,
+    syncNow,
+    enqueueLocal,
+    removeItem,
+    refreshQueue,
+  } = useOfflineSync(isOnline, isAuthenticated);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("shared")) {
+      void refreshQueue().then(() => syncNow());
+      window.history.replaceState({}, "", "/");
+    }
+  }, [refreshQueue, syncNow]);
+
+  const handleLogin = async (password: string) => {
+    await api.login(password);
+    await queryClient.invalidateQueries({ queryKey: ["auth", "me"] });
+  };
+
+  const handleLogout = async () => {
+    await api.logout();
+    queryClient.clear();
+  };
+
+  if (isOnline && authQuery.isLoading) {
+    return (
+      <div className="flex min-h-dvh items-center justify-center text-sm text-[var(--mimir-muted)]">
+        Verifica sessione M.I.M.I.R...
+      </div>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return <LoginView isOnline={isOnline} onLogin={handleLogin} />;
+  }
+
+  const pendingInboxCount = inboxCountQuery.data?.length ?? 0;
+
+  return (
+    <AppShell
+      activeTab={activeTab}
+      onSelectTab={setActiveTab}
+      isOnline={isOnline}
+      isCheckingHealth={healthQuery.isFetching}
+      pendingInboxCount={pendingInboxCount}
+      queuedOfflineCount={queuedItems.length}
+      onLogout={() => void handleLogout()}
+    >
+      {activeTab === "home" ? (
+        <HomeView
+          isOnline={isOnline}
+          queuedItems={queuedItems}
+          isSyncingQueue={isSyncing}
+          syncError={syncError}
+          onSyncNow={syncNow}
+          onEnqueueLocal={enqueueLocal}
+          onRemoveQueued={removeItem}
+          onOpenInbox={() => setActiveTab("inbox")}
+        />
+      ) : null}
+      {activeTab === "inbox" ? <InboxView /> : null}
+      {activeTab === "agenda" ? <AgendaTasksView /> : null}
+      {activeTab === "ideas" ? <IdeasView /> : null}
+      {activeTab === "people" ? <PeopleView /> : null}
+      {activeTab === "settings" ? <SettingsCostsView isOnline={isOnline} /> : null}
+    </AppShell>
+  );
+}
+
+export default App;

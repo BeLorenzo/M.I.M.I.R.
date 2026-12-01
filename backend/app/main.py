@@ -1,12 +1,27 @@
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
 from app.database import engine
-from app.routers import auth, events, health, ideas, people, recordings, records, staging, tasks
+from app.routers import (
+    auth,
+    dashboard,
+    events,
+    health,
+    ideas,
+    people,
+    recordings,
+    records,
+    staging,
+    tasks,
+)
 
 
 @asynccontextmanager
@@ -40,3 +55,39 @@ app.include_router(ideas.router)
 app.include_router(records.router)
 app.include_router(recordings.router)
 app.include_router(staging.router)
+app.include_router(dashboard.router)
+
+_static_dir = Path(
+    os.environ.get("STATIC_DIR") or Path(__file__).resolve().parent.parent / "static"
+)
+
+if _static_dir.is_dir() and (_static_dir / "index.html").is_file():
+    if (_static_dir / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=_static_dir / "assets"), name="pwa-assets")
+    if (_static_dir / "icons").is_dir():
+        app.mount("/icons", StaticFiles(directory=_static_dir / "icons"), name="pwa-icons")
+
+    @app.get("/manifest.webmanifest", include_in_schema=False)
+    async def pwa_manifest() -> FileResponse:
+        return FileResponse(
+            _static_dir / "manifest.webmanifest",
+            media_type="application/manifest+json",
+        )
+
+    @app.get("/sw.js", include_in_schema=False)
+    async def pwa_service_worker() -> FileResponse:
+        return FileResponse(
+            _static_dir / "sw.js",
+            media_type="application/javascript",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def spa_fallback(full_path: str) -> FileResponse:
+        if (
+            full_path == "health"
+            or full_path.startswith("api/")
+            or full_path in {"api", "docs", "redoc", "openapi.json"}
+        ):
+            raise HTTPException(status_code=404, detail="Not Found")
+        return FileResponse(_static_dir / "index.html")
