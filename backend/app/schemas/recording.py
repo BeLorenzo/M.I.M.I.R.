@@ -16,6 +16,25 @@ RecordingStatus = Literal[
 ]
 
 
+class UndoRequest(BaseModel):
+    target_table: Literal["tasks", "ideas", "records"] | None = None
+    target_id: uuid.UUID | None = None
+
+
+class UndoRefItem(BaseModel):
+    table: str
+    id: str
+    title: str | None = None
+    undone: bool = False
+    undone_at: str | None = None
+
+
+class UndoResponse(BaseModel):
+    recording_id: uuid.UUID
+    undone_count: int
+    undone_refs: list[UndoRefItem]
+
+
 class RecordingCreate(BaseModel):
     recorded_at: datetime | None = None
     duration_sec: int | None = Field(default=None, ge=0)
