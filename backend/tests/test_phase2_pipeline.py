@@ -5,13 +5,14 @@ import uuid
 import wave
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.config import settings
+from app.config import Settings, settings
 from app.models.recording import Recording
 from app.schemas.pipeline import (
     EventRoutingDecision,
@@ -34,6 +35,8 @@ from app.schemas.pipeline import (
     TokenUsageStep,
 )
 from app.services.audio import transcode_to_opus
+from app.services.context_lookup import build_local_context
+from app.services.gemini_client import RealGeminiProvider
 from app.services.pipeline import process_recording
 from app.worker import claim_next_recording, process_one_tick
 
@@ -641,3 +644,154 @@ async def test_approve_all_resolves_newly_created_people_links(
     events = (await auth_client.get("/api/events", params={"person_id": sonia_id})).json()
     assert len(events) == 1
     assert events[0]["title"] == "Pranzo con Sonia"
+
+
+@pytest.mark.asyncio
+async def test_local_context_includes_open_manual_and_pending_tasks_and_pending_events(
+    auth_client: AsyncClient,
+    test_session_maker: async_sessionmaker[AsyncSession],
+) -> None:
+    tomorrow = (datetime.now(UTC) + timedelta(days=1)).replace(
+        hour=14, minute=0, second=0, microsecond=0
+    )
+
+    manual_task_resp = await auth_client.post(
+        "/api/tasks",
+        json={
+            "title": "Spostare la macchina in garage",
+            "notes": "Parcheggiata fuori stamattina",
+            "list_group": "casa",
+            "due_at": tomorrow.isoformat(),
+        },
+    )
+    assert manual_task_resp.status_code == 201
+
+    done_task_resp = await auth_client.post(
+        "/api/tasks",
+        json={
+            "title": "Task gia completato",
+            "list_group": "casa",
+            "is_completed": True,
+        },
+    )
+    assert done_task_resp.status_code == 201
+
+    rec_resp = await auth_client.post("/api/recordings", json={"status": "pending_review"})
+    assert rec_resp.status_code == 201
+    rec_id = uuid.UUID(rec_resp.json()["id"])
+
+    async with test_session_maker() as db:
+        from app.models.staging import StagingProposal
+
+        db.add_all(
+            [
+                StagingProposal(
+                    recording_id=rec_id,
+                    target_table="tasks",
+                    action="create",
+                    proposed_data={
+                        "title": "Comprare pile",
+                        "notes": "Stilo AA",
+                        "list_group": "spesa",
+                        "due_at": None,
+                    },
+                    status="pending",
+                ),
+                StagingProposal(
+                    recording_id=rec_id,
+                    target_table="events",
+                    action="create",
+                    proposed_data={
+                        "title": "Visita oculistica",
+                        "description": "Controllo annuale",
+                        "start_at": tomorrow.isoformat(),
+                        "end_at": (tomorrow + timedelta(hours=1)).isoformat(),
+                        "location": "Centro medico",
+                    },
+                    status="pending",
+                ),
+            ]
+        )
+        await db.commit()
+
+    extraction = Step1Extraction(
+        transcript="Devo portar via la macchina da fuori e poi oculista domani",
+        summary="Portar via la macchina e visita oculistica domani.",
+        tasks=[
+            ExtractedTask(
+                temp_id="task_1",
+                title="Portar via la macchina da fuori",
+                list_group="casa",
+            )
+        ],
+        events=[
+            ExtractedEvent(
+                temp_id="ev_1",
+                title="Oculista",
+                start_at=tomorrow + timedelta(minutes=15),
+                end_at=tomorrow + timedelta(minutes=75),
+            )
+        ],
+    )
+
+    async with test_session_maker() as db:
+        ctx = await build_local_context(db, extraction, item_embeddings={})
+
+    open_by_title = {item["title"]: item for item in ctx["open_tasks"]}
+    assert "Spostare la macchina in garage" in open_by_title
+    assert open_by_title["Spostare la macchina in garage"]["notes"] == "Parcheggiata fuori stamattina"
+    assert open_by_title["Spostare la macchina in garage"]["due_at"] is not None
+    assert open_by_title["Spostare la macchina in garage"]["source"] == "open_task"
+    assert "Comprare pile" in open_by_title
+    assert open_by_title["Comprare pile"]["source"] == "pending_inbox"
+    assert "Task gia completato" not in open_by_title
+
+    ev_existing = ctx["overlapping_events"][0]["existing_events"]
+    assert any(
+        ev["title"] == "Visita oculistica"
+        and ev["source"] == "pending_inbox"
+        and ev["description"] == "Controllo annuale"
+        for ev in ev_existing
+    )
+
+
+def test_step2_payload_excludes_transcript_and_uses_low_thinking() -> None:
+    assert Settings().gemini_step2_thinking_level == "low"
+    assert settings.gemini_step2_thinking_level == "low"
+
+    captured_kwargs: dict[str, Any] = {}
+
+    class _FakeInteractions:
+        def create(self, **kwargs: Any) -> Any:
+            captured_kwargs.update(kwargs)
+            return SimpleNamespace(
+                output_text=Step2Decision().model_dump_json(),
+                usage=SimpleNamespace(
+                    total_input_tokens=100,
+                    total_output_tokens=20,
+                    total_thought_tokens=5,
+                ),
+            )
+
+    provider = object.__new__(RealGeminiProvider)
+    provider._client = SimpleNamespace(interactions=_FakeInteractions())
+
+    extraction = Step1Extraction(
+        transcript="TRANSCRIPT_SEGRETO_UNIVOCO devo mettere la macchina in garage",
+        summary="Riassunto fedele spostamento macchina.",
+        tasks=[
+            ExtractedTask(
+                temp_id="task_1",
+                title="Spostare la macchina",
+                list_group="casa",
+            )
+        ],
+    )
+
+    decision, _usage = provider._cross_check_sync(extraction, {"open_tasks": []})
+    assert isinstance(decision, Step2Decision)
+    assert captured_kwargs["generation_config"] == {"thinking_level": "low"}
+    assert "TRANSCRIPT_SEGRETO_UNIVOCO" not in captured_kwargs["input"]
+    assert '"transcript"' not in captured_kwargs["input"]
+    assert "Riassunto fedele spostamento macchina." in captured_kwargs["input"]
+    assert "Spostare la macchina" in captured_kwargs["input"]

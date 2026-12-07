@@ -4,6 +4,7 @@ import {
   Archive,
   ArrowLeft,
   Calendar,
+  CalendarClock,
   CheckSquare,
   Edit3,
   MapPin,
@@ -19,8 +20,15 @@ import { ModalDialog } from "../components/ModalDialog";
 import { RecordCard } from "../components/RecordCard";
 import { RecordModal } from "../components/RecordModal";
 import { api } from "../lib/api";
-import { formatDateTime } from "../lib/format";
+import { formatDateTime, formatTaskDue, type TaskDueTone } from "../lib/format";
 import type { EventItem, Person, RecordItem, TaskItem } from "../types/api";
+
+const TASK_DUE_BADGE_CLASS: Record<TaskDueTone, string> = {
+  overdue: "bg-rose-500/15 text-rose-500 font-semibold",
+  soon: "bg-amber-500/15 text-amber-500 font-semibold",
+  upcoming: "bg-[var(--mimir-surface)] text-[var(--mimir-text)] font-medium",
+  muted: "bg-[var(--mimir-surface)] text-[var(--mimir-muted)]",
+};
 
 type SentimentFilter = "all" | "sul_cazzo" | "neutral" | "top";
 
@@ -493,59 +501,70 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                   </p>
                 ) : (
                   <ul className="space-y-2">
-                    {personTasks.map((t: TaskItem) => (
-                      <li
-                        key={t.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 py-2"
-                      >
-                        <div className="flex min-w-0 flex-1 items-center gap-2">
-                          <button
-                            type="button"
-                            aria-label={t.is_completed ? `Riapri ${t.title}` : `Completa ${t.title}`}
-                            onClick={() =>
-                              toggleTaskMutation.mutate({
-                                id: t.id,
-                                is_completed: !t.is_completed,
-                              })
-                            }
-                            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-accent)] hover:bg-[var(--mimir-surface)]"
-                          >
-                            {t.is_completed ? (
-                              <CheckSquare className="h-4 w-4" />
-                            ) : (
-                              <Square className="h-4 w-4 text-[var(--mimir-muted)]" />
-                            )}
-                          </button>
-                          <div className="min-w-0 flex-1">
-                            <p
-                              className={`text-sm font-medium ${
-                                t.is_completed ? "text-[var(--mimir-muted)] line-through" : ""
-                              }`}
+                    {personTasks.map((t: TaskItem) => {
+                      const dueInfo = formatTaskDue(t.due_at, t.is_completed);
+                      return (
+                        <li
+                          key={t.id}
+                          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 py-2"
+                        >
+                          <div className="flex min-w-0 flex-1 items-center gap-2">
+                            <button
+                              type="button"
+                              aria-label={t.is_completed ? `Riapri ${t.title}` : `Completa ${t.title}`}
+                              onClick={() =>
+                                toggleTaskMutation.mutate({
+                                  id: t.id,
+                                  is_completed: !t.is_completed,
+                                })
+                              }
+                              className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-accent)] hover:bg-[var(--mimir-surface)]"
                             >
-                              {t.title}
-                            </p>
-                            <div className="flex items-center gap-2 text-[11px] text-[var(--mimir-muted)]">
-                              <span className="rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 uppercase">
-                                {t.list_group}
-                              </span>
-                              {t.priority > 0 ? (
-                                <span className="font-semibold text-amber-500">
-                                  {t.priority === 2 ? "Alta" : "Media"}
+                              {t.is_completed ? (
+                                <CheckSquare className="h-4 w-4" />
+                              ) : (
+                                <Square className="h-4 w-4 text-[var(--mimir-muted)]" />
+                              )}
+                            </button>
+                            <div className="min-w-0 flex-1">
+                              <p
+                                className={`text-sm font-medium ${
+                                  t.is_completed ? "text-[var(--mimir-muted)] line-through" : ""
+                                }`}
+                              >
+                                {t.title}
+                              </p>
+                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--mimir-muted)]">
+                                <span className="rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 uppercase">
+                                  {t.list_group}
                                 </span>
-                              ) : null}
+                                {dueInfo ? (
+                                  <span
+                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${TASK_DUE_BADGE_CLASS[dueInfo.tone]}`}
+                                  >
+                                    <CalendarClock className="h-3 w-3" />
+                                    <span>{dueInfo.label}</span>
+                                  </span>
+                                ) : null}
+                                {t.priority > 0 ? (
+                                  <span className="font-semibold text-amber-500">
+                                    {t.priority === 2 ? "Alta" : "Media"}
+                                  </span>
+                                ) : null}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => deleteTaskMutation.mutate(t.id)}
-                          aria-label={`Elimina ${t.title}`}
-                          className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </li>
-                    ))}
+                          <button
+                            type="button"
+                            onClick={() => deleteTaskMutation.mutate(t.id)}
+                            aria-label={`Elimina ${t.title}`}
+                            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </section>

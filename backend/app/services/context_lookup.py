@@ -1,5 +1,5 @@
 import uuid
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -10,8 +10,31 @@ from app.models.event import Event
 from app.models.idea import Idea
 from app.models.person import Person
 from app.models.record import Record, RecordPerson
+from app.models.staging import StagingProposal
 from app.models.task import Task
 from app.schemas.pipeline import Step1Extraction
+
+
+def _as_utc(dt: datetime) -> datetime:
+    """Normalize a naive or aware datetime to UTC for safe comparisons."""
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def _parse_iso_dt(value: Any) -> datetime | None:
+    """Safely parse an ISO-8601 string or datetime into UTC."""
+    if isinstance(value, datetime):
+        return _as_utc(value)
+    if isinstance(value, str):
+        cleaned = value.strip()
+        if not cleaned:
+            return None
+        try:
+            return _as_utc(datetime.fromisoformat(cleaned))
+        except ValueError:
+            return None
+    return None
 
 
 def parse_uuid(value: str | None) -> uuid.UUID | None:
@@ -162,6 +185,20 @@ async def build_local_context(
         )
 
     overlapping_events: list[dict[str, Any]] = []
+    pending_event_proposals: list[StagingProposal] = []
+    if extraction.events:
+        pending_event_proposals = (
+            await db.execute(
+                select(StagingProposal)
+                .where(
+                    StagingProposal.target_table == "events",
+                    StagingProposal.status == "pending",
+                )
+                .order_by(StagingProposal.created_at.desc())
+                .limit(50)
+            )
+        ).scalars().all()
+
     for ev in extraction.events:
         win_start = ev.start_at - timedelta(hours=3)
         win_end = ev.end_at + timedelta(hours=3)
@@ -178,22 +215,92 @@ async def build_local_context(
             .limit(15)
         )
         matches = (await db.execute(ev_stmt)).scalars().unique().all()
+        existing_events: list[dict[str, Any]] = [
+            {
+                "id": str(m.id),
+                "title": m.title,
+                "description": m.description,
+                "start_at": m.start_at.isoformat(),
+                "end_at": m.end_at.isoformat(),
+                "location": m.location,
+                "source": m.source,
+            }
+            for m in matches
+        ]
+
+        win_start_utc = _as_utc(win_start)
+        win_end_utc = _as_utc(win_end)
+        for sp in pending_event_proposals:
+            pdata = sp.proposed_data or {}
+            sp_start = _parse_iso_dt(pdata.get("start_at"))
+            if sp_start is None:
+                continue
+            sp_end = _parse_iso_dt(pdata.get("end_at")) or (sp_start + timedelta(hours=1))
+            if sp_end >= win_start_utc and sp_start <= win_end_utc:
+                existing_events.append(
+                    {
+                        "id": str(sp.id),
+                        "title": pdata.get("title"),
+                        "description": pdata.get("description"),
+                        "start_at": pdata.get("start_at"),
+                        "end_at": pdata.get("end_at"),
+                        "location": pdata.get("location"),
+                        "source": "pending_inbox",
+                    }
+                )
+
         overlapping_events.append(
             {
                 "for_temp_id": ev.temp_id,
-                "existing_events": [
-                    {
-                        "id": str(m.id),
-                        "title": m.title,
-                        "start_at": m.start_at.isoformat(),
-                        "end_at": m.end_at.isoformat(),
-                        "location": m.location,
-                        "source": m.source,
-                    }
-                    for m in matches
-                ],
+                "existing_events": existing_events,
             }
         )
+
+    open_tasks: list[dict[str, Any]] = []
+    if extraction.tasks:
+        open_task_rows = (
+            await db.execute(
+                select(Task)
+                .where(Task.deleted_at.is_(None), Task.is_completed.is_(False))
+                .order_by(Task.created_at.desc())
+                .limit(50)
+            )
+        ).scalars().all()
+        for t in open_task_rows:
+            open_tasks.append(
+                {
+                    "id": str(t.id),
+                    "title": t.title,
+                    "notes": t.notes,
+                    "list_group": t.list_group,
+                    "due_at": t.due_at.isoformat() if t.due_at else None,
+                    "source": "open_task",
+                }
+            )
+
+        pending_task_proposals = (
+            await db.execute(
+                select(StagingProposal)
+                .where(
+                    StagingProposal.target_table == "tasks",
+                    StagingProposal.status == "pending",
+                )
+                .order_by(StagingProposal.created_at.desc())
+                .limit(20)
+            )
+        ).scalars().all()
+        for sp in pending_task_proposals:
+            pdata = sp.proposed_data or {}
+            open_tasks.append(
+                {
+                    "id": str(sp.id),
+                    "title": pdata.get("title"),
+                    "notes": pdata.get("notes"),
+                    "list_group": pdata.get("list_group"),
+                    "due_at": pdata.get("due_at"),
+                    "source": "pending_inbox",
+                }
+            )
 
     similar_tasks: list[dict[str, Any]] = []
     for ext_task in extraction.tasks:
@@ -221,7 +328,9 @@ async def build_local_context(
                         {
                             "id": str(t.id),
                             "title": t.title,
+                            "notes": t.notes,
                             "list_group": t.list_group,
+                            "due_at": t.due_at.isoformat() if t.due_at else None,
                             "similarity": round(float(sim), 4),
                         }
                         for t, sim in t_rows
@@ -262,6 +371,7 @@ async def build_local_context(
     return {
         "people_contexts": people_contexts,
         "overlapping_events": overlapping_events,
+        "open_tasks": open_tasks,
         "similar_tasks": similar_tasks,
         "similar_ideas": similar_ideas,
     }

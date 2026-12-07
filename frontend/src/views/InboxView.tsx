@@ -3,7 +3,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, CheckCheck, Info, ShieldAlert, X } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
 import { api } from "../lib/api";
-import { fromDatetimeLocalValue, toDatetimeLocalValue } from "../lib/format";
+import {
+  fromDateInputValue,
+  fromDatetimeLocalValue,
+  toDateInputValue,
+  toDatetimeLocalValue,
+} from "../lib/format";
 import type { Person, ProposalAlert, StagingProposal } from "../types/api";
 
 const TABLE_LABELS: Record<StagingProposal["target_table"], string> = {
@@ -45,6 +50,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
   const [draft, setDraft] = useState<Record<string, unknown>>(() => ({
     ...proposal.proposed_data,
   }));
+  const [aliasesText, setAliasesText] = useState<string>(() =>
+    Array.isArray(proposal.proposed_data.aliases)
+      ? (proposal.proposed_data.aliases as string[]).join(", ")
+      : ""
+  );
   const [dirty, setDirty] = useState(false);
 
   const updateDraft = (key: string, value: unknown) => {
@@ -58,6 +68,22 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
       return;
     }
     const overrides = { ...draft };
+    if (proposal.target_table === "people") {
+      overrides.aliases = aliasesText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+    if (proposal.target_table === "tasks") {
+      if (overrides.due_at === "") {
+        overrides.due_at = null;
+      } else if (
+        typeof overrides.due_at === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(overrides.due_at)
+      ) {
+        overrides.due_at = fromDateInputValue(overrides.due_at);
+      }
+    }
     if (proposal.target_table === "events") {
       if (typeof overrides.start_at === "string" && !overrides.start_at.includes("Z") && !overrides.start_at.includes("+")) {
         overrides.start_at = fromDatetimeLocalValue(overrides.start_at);
@@ -137,16 +163,12 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             <input
               id={`aliases-${proposal.id}`}
               type="text"
-              value={Array.isArray(draft.aliases) ? draft.aliases.join(", ") : ""}
-              onChange={(e) =>
-                updateDraft(
-                  "aliases",
-                  e.target.value
-                    .split(",")
-                    .map((s) => s.trim())
-                    .filter(Boolean)
-                )
-              }
+              placeholder="es. Mamma, Mia madre"
+              value={aliasesText}
+              onChange={(e) => {
+                setAliasesText(e.target.value);
+                setDirty(true);
+              }}
               className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
             />
           </div>
@@ -325,6 +347,34 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 </option>
               ))}
             </select>
+          </div>
+          <div>
+            <label htmlFor={`t-due-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
+              Scadenza (entro il)
+            </label>
+            <input
+              id={`t-due-${proposal.id}`}
+              type="date"
+              value={
+                typeof draft.due_at === "string" && /^\d{4}-\d{2}-\d{2}$/.test(draft.due_at)
+                  ? draft.due_at
+                  : toDateInputValue(typeof draft.due_at === "string" ? draft.due_at : null)
+              }
+              onChange={(e) => updateDraft("due_at", e.target.value)}
+              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label htmlFor={`t-notes-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
+              Note
+            </label>
+            <input
+              id={`t-notes-${proposal.id}`}
+              type="text"
+              value={String(draft.notes ?? "")}
+              onChange={(e) => updateDraft("notes", e.target.value || null)}
+              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+            />
           </div>
         </div>
       ) : null}

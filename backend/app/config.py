@@ -26,7 +26,7 @@ class Settings(BaseSettings):
     gemini_step1_model: str = "gemini-3.8-flash"
     gemini_step1_thinking_level: str = "low"
     gemini_step2_model: str = "gemini-4-hydrogen"
-    gemini_step2_thinking_level: str = "medium"
+    gemini_step2_thinking_level: str = "low"
     gemini_embedding_model: str = "gemini-embedding-2"
 
     # Worker & Upload

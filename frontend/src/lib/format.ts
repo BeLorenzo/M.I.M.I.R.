@@ -20,6 +20,20 @@ const timeFormatter = new Intl.DateTimeFormat("it-IT", {
   minute: "2-digit",
 });
 
+const romeDateKeyFormatter = new Intl.DateTimeFormat("sv-SE", {
+  timeZone: "Europe/Rome",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+const shortDateFormatter = new Intl.DateTimeFormat("it-IT", {
+  timeZone: "Europe/Rome",
+  weekday: "short",
+  day: "2-digit",
+  month: "short",
+});
+
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
@@ -72,4 +86,62 @@ export function fromDatetimeLocalValue(val: string): string {
   if (!val) return "";
   const d = new Date(val);
   return d.toISOString();
+}
+
+export function toDateInputValue(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return romeDateKeyFormatter.format(d);
+}
+
+export function fromDateInputValue(val: string): string | null {
+  const cleaned = val.trim();
+  if (!cleaned) return null;
+  const d = new Date(`${cleaned}T23:59:00`);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString();
+}
+
+export type TaskDueTone = "overdue" | "soon" | "upcoming" | "muted";
+
+export function formatTaskDue(
+  iso: string | null | undefined,
+  isCompleted = false
+): { label: string; tone: TaskDueTone } | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+
+  const dueDateStr = romeDateKeyFormatter.format(d);
+  const now = new Date();
+  const todayStr = romeDateKeyFormatter.format(now);
+  const [y, m, day] = todayStr.split("-").map(Number);
+  const tomorrowStr = romeDateKeyFormatter.format(new Date(Date.UTC(y, m - 1, day + 1, 12, 0, 0)));
+
+  const shortDate = shortDateFormatter.format(d);
+  const timeStr = timeFormatter.format(d);
+  const timeSuffix = timeStr !== "23:59" && timeStr !== "00:00" ? ` · ${timeStr}` : "";
+
+  if (isCompleted) {
+    return { label: `Entro ${shortDate}${timeSuffix}`, tone: "muted" };
+  }
+
+  if (dueDateStr < todayStr || (dueDateStr === todayStr && d.getTime() < now.getTime())) {
+    return { label: `Scaduto · ${shortDate}${timeSuffix}`, tone: "overdue" };
+  }
+
+  if (dueDateStr === todayStr) {
+    return { label: `Entro oggi${timeSuffix}`, tone: "soon" };
+  }
+
+  if (dueDateStr === tomorrowStr) {
+    return { label: `Entro domani${timeSuffix}`, tone: "soon" };
+  }
+
+  const diffMs = d.getTime() - now.getTime();
+  return {
+    label: `Entro ${shortDate}${timeSuffix}`,
+    tone: diffMs <= 3 * 24 * 60 * 60 * 1000 ? "soon" : "upcoming",
+  };
 }

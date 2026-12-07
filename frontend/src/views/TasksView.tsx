@@ -1,9 +1,22 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { CheckSquare, Edit3, Plus, Square, Trash2, User } from "lucide-react";
+import { CalendarClock, CheckSquare, Edit3, Plus, Square, Trash2, User } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
 import { api } from "../lib/api";
+import {
+  formatTaskDue,
+  fromDateInputValue,
+  toDateInputValue,
+  type TaskDueTone,
+} from "../lib/format";
 import type { ListGroup, TaskItem } from "../types/api";
+
+const DUE_BADGE_CLASS: Record<TaskDueTone, string> = {
+  overdue: "bg-rose-500/15 text-rose-500 font-semibold",
+  soon: "bg-amber-500/15 text-amber-500 font-semibold",
+  upcoming: "bg-[var(--mimir-surface-2)] text-[var(--mimir-text)] font-medium",
+  muted: "bg-[var(--mimir-surface-2)] text-[var(--mimir-muted)]",
+};
 
 const LIST_GROUPS: Array<{ id: "all" | ListGroup; label: string }> = [
   { id: "all", label: "Tutti" },
@@ -25,6 +38,7 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
   // Quick Task add
   const [quickTitle, setQuickTitle] = useState("");
   const [quickGroup, setQuickGroup] = useState<ListGroup>("spesa");
+  const [quickDueDate, setQuickDueDate] = useState("");
 
   // Task edit modal state
   const [editingTask, setEditingTask] = useState<TaskItem | null>(null);
@@ -32,6 +46,8 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
   const [tGroup, setTGroup] = useState<ListGroup>("generale");
   const [tPriority, setTPriority] = useState(0);
   const [tPersonId, setTPersonId] = useState("");
+  const [tDueDate, setTDueDate] = useState("");
+  const [tInitialDueDate, setTInitialDueDate] = useState("");
   const [tNotes, setTNotes] = useState("");
 
   const tasksQuery = useQuery({
@@ -48,6 +64,7 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
     mutationFn: (payload: Record<string, unknown>) => api.createTask(payload),
     onSuccess: async () => {
       setQuickTitle("");
+      setQuickDueDate("");
       await queryClient.invalidateQueries({ queryKey: ["tasks"] });
     },
   });
@@ -69,17 +86,26 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
   });
 
   const openEditTask = (t: TaskItem) => {
+    const dueStr = toDateInputValue(t.due_at);
     setEditingTask(t);
     setTTitle(t.title);
     setTGroup(t.list_group);
     setTPriority(t.priority);
     setTPersonId(t.person_id ?? "");
+    setTDueDate(dueStr);
+    setTInitialDueDate(dueStr);
     setTNotes(t.notes ?? "");
   };
 
   const submitTaskEdit = (e: FormEvent) => {
     e.preventDefault();
     if (!editingTask) return;
+    const nextDueAt =
+      tDueDate === ""
+        ? null
+        : tDueDate === tInitialDueDate
+          ? editingTask.due_at
+          : fromDateInputValue(tDueDate);
     updateTaskMutation.mutate({
       id: editingTask.id,
       payload: {
@@ -87,6 +113,7 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
         list_group: tGroup,
         priority: tPriority,
         person_id: tPersonId || null,
+        due_at: nextDueAt,
         notes: tNotes.trim() || null,
       },
     });
@@ -146,6 +173,7 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
             title: quickTitle.trim(),
             list_group: quickGroup,
             priority: 0,
+            due_at: fromDateInputValue(quickDueDate),
           });
         }}
         className="flex flex-col gap-2 sm:flex-row"
@@ -158,7 +186,7 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
           onChange={(e) => setQuickTitle(e.target.value)}
           className="min-h-12 flex-1 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-3.5 text-sm"
         />
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <select
             aria-label="Lista destinazione"
             value={quickGroup}
@@ -170,6 +198,14 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
             <option value="lavoro">lavoro</option>
             <option value="generale">generale</option>
           </select>
+          <input
+            type="date"
+            aria-label="Scadenza task"
+            title="Scadenza (entro il)"
+            value={quickDueDate}
+            onChange={(e) => setQuickDueDate(e.target.value)}
+            className="min-h-12 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-3 text-sm"
+          />
           <button
             type="submit"
             disabled={createTaskMutation.isPending || !quickTitle.trim()}
@@ -192,6 +228,7 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
         <ul className="space-y-2.5">
           {tasks.map((t) => {
             const linkedPerson = t.person_id ? peopleById.get(t.person_id) : undefined;
+            const dueInfo = formatTaskDue(t.due_at, t.is_completed);
             return (
               <li
                 key={t.id}
@@ -230,6 +267,14 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
                       <span className="rounded bg-[var(--mimir-surface-2)] px-1.5 py-0.5 font-semibold uppercase">
                         {t.list_group}
                       </span>
+                      {dueInfo ? (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${DUE_BADGE_CLASS[dueInfo.tone]}`}
+                        >
+                          <CalendarClock className="h-3 w-3" />
+                          <span>{dueInfo.label}</span>
+                        </span>
+                      ) : null}
                       {t.priority > 0 ? (
                         <span className="font-semibold text-amber-500">
                           {t.priority === 2 ? "Alta" : "Media"}
@@ -327,23 +372,48 @@ export function TasksView({ onOpenPerson }: TasksViewProps) {
               </select>
             </div>
           </div>
-          <div>
-            <label htmlFor="t-modal-person" className="mb-1 block text-sm font-medium">
-              Persona collegata (opzionale)
-            </label>
-            <select
-              id="t-modal-person"
-              value={tPersonId}
-              onChange={(e) => setTPersonId(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
-            >
-              <option value="">Nessuna persona</option>
-              {allPeople.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.display_name}
-                </option>
-              ))}
-            </select>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="t-modal-person" className="mb-1 block text-sm font-medium">
+                Persona collegata (opzionale)
+              </label>
+              <select
+                id="t-modal-person"
+                value={tPersonId}
+                onChange={(e) => setTPersonId(e.target.value)}
+                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              >
+                <option value="">Nessuna persona</option>
+                {allPeople.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.display_name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <label htmlFor="t-modal-due" className="block text-sm font-medium">
+                  Scadenza (entro il)
+                </label>
+                {tDueDate ? (
+                  <button
+                    type="button"
+                    onClick={() => setTDueDate("")}
+                    className="text-xs font-semibold text-rose-500 hover:underline"
+                  >
+                    Rimuovi
+                  </button>
+                ) : null}
+              </div>
+              <input
+                id="t-modal-due"
+                type="date"
+                value={tDueDate}
+                onChange={(e) => setTDueDate(e.target.value)}
+                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              />
+            </div>
           </div>
           <div>
             <label htmlFor="t-modal-notes" className="mb-1 block text-sm font-medium">

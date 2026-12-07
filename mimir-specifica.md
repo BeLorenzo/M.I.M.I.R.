@@ -303,6 +303,7 @@ Lasciare un'app OAuth Google in *"Testing"* fa scadere il refresh token ogni 7 g
 2. Crei un Service Account, scarichi la chiave JSON sul Raspberry (montata read-only nel container).
 3. Condividi il tuo Google Calendar personale con l'indirizzo email del Service Account (`...@...iam.gserviceaccount.com`) con permesso *"Apportare modifiche agli eventi"*.
 4. Risultato: sync bidirezionale eterna senza dover mai rifare login, e lo Step 2 legge anche gli appuntamenti che inserisci a mano sul telefono per segnalarti i conflitti.
+5. **Scadenze dei Task (`tasks.due_at`):** sempre in Fase 4, anche i `tasks` con scadenza esplicita (`due_at` valorizzato) vengono sincronizzati su Google Calendar (es. come evento *all-day* / promemoria sul giorno di scadenza, aggiornato o rimosso al completamento o modifica della data, estendendo `external_syncs`).
 
 ---
 
@@ -357,14 +358,23 @@ Lasciare un'app OAuth Google in *"Testing"* fa scadere il refresh token ogni 7 g
 * **Obiettivo:** Sync completo col calendario reale e zero rischio di perdere dati.
 * **Attività:**
   1. Push automatico su Google Calendar alla conferma degli `events` (e sync di modifiche/cancellazioni fatte a mano in app).
-  2. Job ogni 15 minuti per pull incrementale degli eventi dal tuo Google Calendar (per vederli in app e rilevare conflitti nello Step 2).
-  3. Cronjob notturno sul Raspberry: `pg_dump` compresso su HDD locale + copia cifrata su Google Drive (`rclone`).
-  4. Funzione **"Chiedi al tuo cervello"**: casella di domanda libera con RAG sul DB (*"Cosa avevo segnato su Luca negli ultimi mesi?"*).
+  2. **Sync su Google Calendar dei `tasks` con scadenza (`due_at`):** quando un task ha una `due_at` esplicita, creazione/aggiornamento automatico di un promemoria/evento *all-day* sul giorno di scadenza (e rimozione/aggiornamento quando il task viene completato, modificato o eliminato, estendendo `external_syncs`).
+  3. Job ogni 15 minuti per pull incrementale degli eventi dal tuo Google Calendar (per vederli in app e rilevare conflitti nello Step 2).
+  4. **Notifiche push sul telefono:** via Web Push PWA (o `ntfy`), soprattutto come **reminder quando stanno scadendo task/attività** sincronizzate col calendario, più avvisi su fine analisi vocale ed eventuali alert fermi in Inbox.
+  5. Cronjob notturno sul Raspberry: `pg_dump` compresso su HDD locale + copia cifrata su Google Drive (`rclone`).
+  6. Funzione **"Chiedi al tuo cervello"**: casella di domanda libera con RAG sul DB (*"Cosa avevo segnato su Luca negli ultimi mesi?"*).
 * **Verifica:** Crei un impegno sul sito di Google Calendar da PC, poi mandi un vocale dal Pixel su quell'orario → l'Inbox ti blocca segnalando il conflitto.
 
 ### Fase 5 (Futura / Opzionale — al Cambio Telefono)
 * **Quando serve:** Se sostituendo il Pixel 6a il nuovo smartphone non avrà un registratore nativo comodo quanto quello Google, oppure se vorrai il tasto REC stile WhatsApp direttamente dentro l'app.
 * **Come si fa:** Impacchettamento della stessa UI React con **Capacitor** + plugin Kotlin nativo `VoiceChunkRecorder` (chunk AAC `.m4a`, `AudioFocus` + `TelephonyCallback` su chiamate, `ProcessLifecycleOwner` su uscita app, toggle opzionale `ForegroundService` per schermo spento). Zero riscrittura del backend o del frontend.
+
+### Fase 6 (Futura) — Integrazione Nativa Antigravity (MCP Server Mimir)
+* **Obiettivo:** Poter chiedere direttamente ad Antigravity in qualsiasi chat o chiamata vocale (anche fuori dal workspace `D:\mimir`) cosa hai in programma oggi/questa settimana, quali scadenze hai entro una certa data o cosa avevi segnato su una persona/nota, senza usare SSH né esporre Postgres.
+* **Come si fa:** Piccolo MCP Server dedicato (`mimir-mcp`) collegato alle REST API di Mimir tramite **HTTPS Tailscale + Bearer Token** (con aggiunta di filtri `due_before` / `due_after` su `GET /api/tasks`):
+  * **Tool di lettura/ricerca:** `mimir_get_tasks` (oggi, settimana, scadenze entro data X), `mimir_get_agenda` (eventi in finestra date), `mimir_get_person` (scheda, eventi, task, regali e sfoghi collegati), `mimir_search` (ricerca globale ibrida su tutto il DB).
+  * **Tool di azione rapida (opzionali):** `mimir_complete_task`, `mimir_add_task` per aggiornare al volo mentre parli.
+* **Note architetturali:** Indipendente da Fase 4 e Fase 5; da telefono dentro Mimir resta invece attivo *"Chiedi al tuo cervello"* (via `GEMINI_API_KEY`, separata dalla quota Antigravity).
 
 ---
 

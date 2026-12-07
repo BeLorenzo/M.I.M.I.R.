@@ -56,7 +56,12 @@ async def list_tasks(
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(or_(Task.title.ilike(pattern), Task.notes.ilike(pattern)))
 
-    stmt = stmt.order_by(Task.is_completed.asc(), Task.priority.desc(), Task.created_at.desc())
+    stmt = stmt.order_by(
+        Task.is_completed.asc(),
+        Task.due_at.asc().nullslast(),
+        Task.priority.desc(),
+        Task.created_at.desc(),
+    )
     stmt = stmt.limit(limit).offset(offset)
     tasks = (await db.execute(stmt)).scalars().all()
     return [TaskOut.from_model(task) for task in tasks]
