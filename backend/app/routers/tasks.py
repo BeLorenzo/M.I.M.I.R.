@@ -16,6 +16,7 @@ from app.schemas.task import (
     TaskVectorHit,
     TaskVectorSearchRequest,
 )
+from app.services.google_calendar import sync_task_to_calendar
 
 router = APIRouter(
     prefix="/api/tasks",
@@ -83,6 +84,8 @@ async def create_task(
     db.add(task)
     await db.commit()
     await db.refresh(task)
+    if task.due_at is not None and not task.is_completed:
+        await sync_task_to_calendar(db, task)
     return TaskOut.from_model(task)
 
 
@@ -135,6 +138,7 @@ async def update_task(
     apply_updates(task, updates)
     await db.commit()
     await db.refresh(task)
+    await sync_task_to_calendar(db, task)
     return TaskOut.from_model(task)
 
 
@@ -146,3 +150,4 @@ async def delete_task(
     task = await _get_task_or_404(db, task_id)
     task.deleted_at = datetime.now(UTC)
     await db.commit()
+    await sync_task_to_calendar(db, task)

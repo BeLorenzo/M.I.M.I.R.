@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import signal
+import time
 import uuid
 from pathlib import Path
 
@@ -11,6 +12,11 @@ from app.config import settings
 from app.database import async_session_maker, engine
 from app.models.recording import Recording
 from app.services.gemini_client import GeminiProvider, RealGeminiProvider
+from app.services.google_calendar import (
+    CalendarProvider,
+    get_calendar_config_status,
+    run_calendar_sync_cycle,
+)
 from app.services.pipeline import process_recording
 
 logging.basicConfig(
@@ -74,6 +80,22 @@ async def process_one_tick(
     return True
 
 
+async def run_calendar_sync_tick(
+    session_maker=async_session_maker,
+    provider: CalendarProvider | None = None,
+) -> bool:
+    """Run one bidirectional Google Calendar sync cycle when configured."""
+    if provider is None:
+        configured, _ = get_calendar_config_status()
+        if not configured:
+            return False
+
+    async with session_maker() as db:
+        result = await run_calendar_sync_cycle(db, provider=provider)
+    logger.info("Google Calendar sync completed: %s", result)
+    return True
+
+
 async def run_worker() -> None:
     """Poll the recordings table until shutdown signal arrives."""
     stop_event = asyncio.Event()
@@ -87,8 +109,19 @@ async def run_worker() -> None:
 
     logger.info("M.I.M.I.R. async worker started (poll interval=%.1fs)", settings.worker_poll_interval_sec)
 
+    calendar_interval_sec = max(60, settings.google_calendar_sync_interval_min * 60)
+    last_calendar_sync_at: float | None = None
+
     try:
         while not stop_event.is_set():
+            now_mono = time.monotonic()
+            if last_calendar_sync_at is None or (now_mono - last_calendar_sync_at) >= calendar_interval_sec:
+                last_calendar_sync_at = now_mono
+                try:
+                    await run_calendar_sync_tick()
+                except Exception as cal_exc:
+                    logger.warning("Periodic Google Calendar sync failed: %s", cal_exc)
+
             did_work = False
             try:
                 did_work = await process_one_tick()

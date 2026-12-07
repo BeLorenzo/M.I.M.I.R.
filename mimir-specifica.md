@@ -362,7 +362,7 @@ Lasciare un'app OAuth Google in *"Testing"* fa scadere il refresh token ogni 7 g
   3. Job ogni 15 minuti per pull incrementale degli eventi dal tuo Google Calendar (per vederli in app e rilevare conflitti nello Step 2).
   4. **Notifiche push sul telefono:** via Web Push PWA (o `ntfy`), soprattutto come **reminder quando stanno scadendo task/attività** sincronizzate col calendario, più avvisi su fine analisi vocale ed eventuali alert fermi in Inbox.
   5. Cronjob notturno sul Raspberry: `pg_dump` compresso su HDD locale + copia cifrata su Google Drive (`rclone`).
-  6. Funzione **"Chiedi al tuo cervello"**: casella di domanda libera con RAG sul DB (*"Cosa avevo segnato su Luca negli ultimi mesi?"*).
+  *(Nota: le domande in linguaggio naturale su Mimir passano via **Fase 6 (`mimir-mcp`)** dentro Antigravity a costo \$0 di API Key; in PWA resta la ricerca globale SQL/FTS gratuita.)*
 * **Verifica:** Crei un impegno sul sito di Google Calendar da PC, poi mandi un vocale dal Pixel su quell'orario → l'Inbox ti blocca segnalando il conflitto.
 
 ### Fase 5 (Futura / Opzionale — al Cambio Telefono)
@@ -374,7 +374,7 @@ Lasciare un'app OAuth Google in *"Testing"* fa scadere il refresh token ogni 7 g
 * **Come si fa:** Piccolo MCP Server dedicato (`mimir-mcp`) collegato alle REST API di Mimir tramite **HTTPS Tailscale + Bearer Token** (con aggiunta di filtri `due_before` / `due_after` su `GET /api/tasks`):
   * **Tool di lettura/ricerca:** `mimir_get_tasks` (oggi, settimana, scadenze entro data X), `mimir_get_agenda` (eventi in finestra date), `mimir_get_person` (scheda, eventi, task, regali e sfoghi collegati), `mimir_search` (ricerca globale ibrida su tutto il DB).
   * **Tool di azione rapida (opzionali):** `mimir_complete_task`, `mimir_add_task` per aggiornare al volo mentre parli.
-* **Note architetturali:** Indipendente da Fase 4 e Fase 5; da telefono dentro Mimir resta invece attivo *"Chiedi al tuo cervello"* (via `GEMINI_API_KEY`, separata dalla quota Antigravity).
+* **Note architetturali:** Indipendente da Fase 4 e Fase 5; da telefono dentro la PWA resta attiva la Ricerca Globale SQL/FTS (costo \$0), mentre l'interrogazione conversazionale avviene tramite `mimir-mcp` in Antigravity senza consumare crediti `GEMINI_API_KEY`.
 
 ---
 

@@ -1,16 +1,33 @@
 import { useState, type FormEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Coins, Search, Smartphone } from "lucide-react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Calendar, Coins, RefreshCw, Search, Smartphone } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime, formatDuration, formatUsd } from "../lib/format";
 
 export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
+  const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState("");
   const [submittedQ, setSubmittedQ] = useState("");
 
   const usageQuery = useQuery({
     queryKey: ["dashboard-usage"],
     queryFn: () => api.usage(),
+  });
+
+  const calendarStatusQuery = useQuery({
+    queryKey: ["calendar-status"],
+    queryFn: () => api.calendarStatus(),
+  });
+
+  const syncCalendarMutation = useMutation({
+    mutationFn: () => api.triggerCalendarSync(),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["calendar-status"] }),
+        queryClient.invalidateQueries({ queryKey: ["events"] }),
+        queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+      ]);
+    },
   });
 
   const searchQuery = useQuery({
@@ -174,6 +191,100 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
                   </tbody>
                 </table>
               </div>
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {/* Google Calendar Sync */}
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Calendar className="h-5 w-5 text-[var(--mimir-accent)]" />
+            <h2 className="text-base font-bold">Google Calendar Sync (2-Way)</h2>
+          </div>
+          {calendarStatusQuery.data?.configured ? (
+            <button
+              type="button"
+              onClick={() => syncCalendarMutation.mutate()}
+              disabled={syncCalendarMutation.isPending}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-3.5 w-3.5 ${syncCalendarMutation.isPending ? "animate-spin" : ""}`}
+              />
+              <span>{syncCalendarMutation.isPending ? "Sincronizzo..." : "Sincronizza ora"}</span>
+            </button>
+          ) : null}
+        </div>
+
+        {calendarStatusQuery.isLoading ? (
+          <p className="text-sm text-[var(--mimir-muted)]">Verifica stato Google Calendar...</p>
+        ) : calendarStatusQuery.data ? (
+          <div className="space-y-3 text-sm">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                  calendarStatusQuery.data.configured
+                    ? "bg-emerald-500/15 text-emerald-500"
+                    : "bg-slate-500/15 text-[var(--mimir-muted)]"
+                }`}
+              >
+                {calendarStatusQuery.data.configured ? "Configurato" : "Non configurato"}
+              </span>
+              {calendarStatusQuery.data.calendar_id ? (
+                <span className="font-mono text-xs text-[var(--mimir-muted)]">
+                  {calendarStatusQuery.data.calendar_id}
+                </span>
+              ) : null}
+            </div>
+
+            {calendarStatusQuery.data.reason ? (
+              <p className="text-xs text-[var(--mimir-muted)]">{calendarStatusQuery.data.reason}</p>
+            ) : null}
+
+            <div className="grid gap-3 sm:grid-cols-4">
+              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+                <p className="text-xs text-[var(--mimir-muted)]">Eventi sync</p>
+                <p className="mt-0.5 text-lg font-bold">
+                  {calendarStatusQuery.data.synced_events_count}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+                <p className="text-xs text-[var(--mimir-muted)]">Task (due_at) sync</p>
+                <p className="mt-0.5 text-lg font-bold">
+                  {calendarStatusQuery.data.synced_tasks_count}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+                <p className="text-xs text-[var(--mimir-muted)]">In coda push</p>
+                <p className="mt-0.5 text-lg font-bold">
+                  {calendarStatusQuery.data.pending_count}
+                </p>
+              </div>
+              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+                <p className="text-xs text-[var(--mimir-muted)]">Ultimo pull</p>
+                <p className="mt-0.5 text-xs font-medium">
+                  {calendarStatusQuery.data.last_pull_at
+                    ? formatDateTime(calendarStatusQuery.data.last_pull_at)
+                    : "Mai"}
+                </p>
+              </div>
+            </div>
+
+            {calendarStatusQuery.data.last_error ? (
+              <p className="rounded-xl bg-rose-500/10 p-2.5 text-xs text-rose-500">
+                Ultimo errore: {calendarStatusQuery.data.last_error}
+              </p>
+            ) : null}
+
+            {syncCalendarMutation.isSuccess ? (
+              <p className="text-xs text-emerald-500">
+                Sync completata — Pull: +{syncCalendarMutation.data.pull.created} creati,{" "}
+                {syncCalendarMutation.data.pull.updated} aggiornati,{" "}
+                {syncCalendarMutation.data.pull.deleted} eliminati · Push retry:{" "}
+                {syncCalendarMutation.data.push.succeeded}/{syncCalendarMutation.data.push.retried}.
+              </p>
             ) : null}
           </div>
         ) : null}

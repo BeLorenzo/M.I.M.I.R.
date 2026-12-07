@@ -24,6 +24,7 @@ from app.schemas.recording import (
     UndoResponse,
 )
 from app.services.audio import save_uploaded_audio
+from app.services.google_calendar import sync_task_to_calendar
 
 router = APIRouter(
     prefix="/api/recordings",
@@ -176,6 +177,7 @@ async def undo_recording_auto_commits(
 
     updated_refs: list[dict] = []
     undone_items: list[UndoRefItem] = []
+    undone_tasks: list[Task] = []
 
     for ref in refs:
         ref_copy = dict(ref)
@@ -201,6 +203,8 @@ async def undo_recording_auto_commits(
                 ).scalar_one_or_none()
                 if row is not None and row.deleted_at is None:
                     row.deleted_at = now
+                    if table == "tasks":
+                        undone_tasks.append(row)
                 ref_copy["undone"] = True
                 ref_copy["undone_at"] = now.isoformat()
                 undone_items.append(UndoRefItem(**ref_copy))
@@ -209,6 +213,8 @@ async def undo_recording_auto_commits(
 
     recording.auto_applied_refs = updated_refs
     await db.commit()
+    for task in undone_tasks:
+        await sync_task_to_calendar(db, task)
     return UndoResponse(
         recording_id=recording.id,
         undone_count=len(undone_items),

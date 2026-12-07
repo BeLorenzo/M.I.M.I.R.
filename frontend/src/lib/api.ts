@@ -1,5 +1,7 @@
 import type {
   AuthMeResponse,
+  CalendarStatus,
+  CalendarSyncResult,
   DashboardUsage,
   EventItem,
   GlobalSearchResult,
@@ -228,4 +230,10 @@ export const api = {
 
   globalSearch: (q: string) =>
     apiFetch<GlobalSearchResult>(`/api/dashboard/search?q=${encodeURIComponent(q)}`),
+
+  // Google Calendar Sync
+  calendarStatus: () => apiFetch<CalendarStatus>("/api/calendar/status"),
+
+  triggerCalendarSync: () =>
+    apiFetch<CalendarSyncResult>("/api/calendar/sync", { method: "POST" }),
 };

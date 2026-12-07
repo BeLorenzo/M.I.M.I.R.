@@ -33,6 +33,12 @@ class Settings(BaseSettings):
     worker_poll_interval_sec: float = 3.0
     max_upload_mb: int = 150
 
+    # Google Calendar (Service Account)
+    google_calendar_enabled: bool = False
+    google_calendar_credentials_path: str = "/run/secrets/google-calendar-sa.json"
+    google_calendar_id: str = ""
+    google_calendar_sync_interval_min: int = 15
+
     @property
     def cors_origins_list(self) -> list[str]:
         """Parse comma-separated CORS origins into a clean list."""

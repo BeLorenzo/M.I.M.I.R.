@@ -66,7 +66,7 @@ async def clean_db(test_session_maker: async_sessionmaker[AsyncSession]) -> None
         await session.execute(
             text(
                 "TRUNCATE TABLE "
-                "external_syncs, staging_proposals, record_people, records, "
+                "sync_states, external_syncs, staging_proposals, record_people, records, "
                 "ideas, tasks, event_people, events, people, recordings "
                 "RESTART IDENTITY CASCADE"
             )
