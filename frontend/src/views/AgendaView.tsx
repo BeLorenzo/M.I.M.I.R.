@@ -1,6 +1,17 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Edit3, MapPin, Plus, Trash2, User } from "lucide-react";
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  Edit3,
+  MapPin,
+  Plus,
+  RefreshCw,
+  Trash2,
+  User,
+} from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
 import { api } from "../lib/api";
 import { formatDateTime, fromDatetimeLocalValue, toDatetimeLocalValue } from "../lib/format";
@@ -32,6 +43,22 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
   const peopleQuery = useQuery({
     queryKey: ["people"],
     queryFn: () => api.listPeople(),
+  });
+
+  const calendarStatusQuery = useQuery({
+    queryKey: ["calendar-status"],
+    queryFn: () => api.calendarStatus(),
+  });
+
+  const syncMutation = useMutation({
+    mutationFn: () => api.triggerCalendarSync(),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["events"] }),
+        queryClient.invalidateQueries({ queryKey: ["tasks"] }),
+        queryClient.invalidateQueries({ queryKey: ["calendar-status"] }),
+      ]);
+    },
   });
 
   const saveEventMutation = useMutation({
@@ -108,6 +135,36 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
   const visibleEvents = showPast
     ? allEvents
     : allEvents.filter((ev) => new Date(ev.end_at).getTime() >= nowMs);
+  const calStatus = calendarStatusQuery.data;
+
+  const renderSyncPill = (syncStatus: EventItem["sync_status"]) => {
+    if (!syncStatus) return null;
+    if (syncStatus === "synced") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
+          <CheckCircle2 className="h-3 w-3" />
+          <span>Sync OK</span>
+        </span>
+      );
+    }
+    if (syncStatus === "pending_push" || syncStatus === "pending_delete") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-500">
+          <Clock className="h-3 w-3" />
+          <span>In attesa</span>
+        </span>
+      );
+    }
+    if (syncStatus === "error") {
+      return (
+        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-500">
+          <AlertTriangle className="h-3 w-3" />
+          <span>Errore sync</span>
+        </span>
+      );
+    }
+    return null;
+  };
 
   return (
     <div className="space-y-5">
@@ -141,6 +198,76 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
         </div>
       </div>
 
+      {/* Google Calendar Sync Bar */}
+      {calStatus ? (
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-4 py-3 text-xs shadow-sm">
+          <div className="flex flex-wrap items-center gap-2.5">
+            {calStatus.configured ? (
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${
+                  calStatus.last_error || calStatus.error_count > 0
+                    ? "bg-rose-500/15 text-rose-500"
+                    : "bg-emerald-500/15 text-emerald-500"
+                }`}
+              >
+                {calStatus.last_error || calStatus.error_count > 0 ? (
+                  <AlertTriangle className="h-3.5 w-3.5" />
+                ) : (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                )}
+                <span>Google Calendar: {calStatus.calendar_id ?? "Attivo"}</span>
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-500/15 px-2.5 py-1 font-semibold text-[var(--mimir-muted)]">
+                <Clock className="h-3.5 w-3.5" />
+                <span>Google Calendar non configurato</span>
+              </span>
+            )}
+
+            <span className="text-[var(--mimir-muted)]">
+              {calStatus.configured
+                ? calStatus.last_pull_at
+                  ? `Ultimo pull: ${formatDateTime(calStatus.last_pull_at)}`
+                  : "Nessun pull ancora eseguito"
+                : calStatus.reason}
+            </span>
+
+            {calStatus.pending_count > 0 ? (
+              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-500">
+                {calStatus.pending_count} in coda push
+              </span>
+            ) : null}
+          </div>
+
+          <div className="flex items-center gap-2.5">
+            {syncMutation.isSuccess ? (
+              <span className="text-emerald-500">
+                +{syncMutation.data.pull.created} / ~{syncMutation.data.pull.updated} / -
+                {syncMutation.data.pull.deleted}
+              </span>
+            ) : null}
+            {syncMutation.isError ? (
+              <span className="text-rose-500">
+                {syncMutation.error instanceof Error ? syncMutation.error.message : "Errore sync"}
+              </span>
+            ) : null}
+            {calStatus.configured ? (
+              <button
+                type="button"
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 font-semibold hover:border-[var(--mimir-accent)] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${syncMutation.isPending ? "animate-spin" : ""}`}
+                />
+                <span>{syncMutation.isPending ? "Sincronizzo..." : "Sincronizza ora"}</span>
+              </button>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
       {eventsQuery.isLoading ? (
         <p className="text-sm text-[var(--mimir-muted)]">Caricamento eventi...</p>
       ) : visibleEvents.length === 0 ? (
@@ -167,6 +294,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                       <span className="rounded-full bg-[var(--mimir-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--mimir-muted)]">
                         {ev.source === "google_calendar" ? "Google Calendar" : "App"}
                       </span>
+                      {renderSyncPill(ev.sync_status)}
                       {isPast ? (
                         <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--mimir-muted)]">
                           Passato

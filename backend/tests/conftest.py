@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from app.config import settings
 from app.database import get_db
 from app.main import app
+from app.services.google_calendar import set_calendar_provider_override
 
 TEST_DB_NAME = "mimir_test"
 
@@ -66,12 +67,19 @@ async def clean_db(test_session_maker: async_sessionmaker[AsyncSession]) -> None
         await session.execute(
             text(
                 "TRUNCATE TABLE "
-                "external_syncs, staging_proposals, record_people, records, "
+                "sync_states, external_syncs, staging_proposals, record_people, records, "
                 "ideas, tasks, event_people, events, people, recordings "
                 "RESTART IDENTITY CASCADE"
             )
         )
         await session.commit()
+
+
+@pytest.fixture(autouse=True)
+def disable_real_google_calendar(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent tests from ever hitting a real Google Calendar configured in .env."""
+    monkeypatch.setattr(settings, "google_calendar_enabled", False)
+    set_calendar_provider_override(None)
 
 
 @pytest_asyncio.fixture

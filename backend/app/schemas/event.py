@@ -57,9 +57,10 @@ class EventOut(BaseModel):
     source: str
     source_recording_id: uuid.UUID | None
     people: list[EventPersonLink]
+    sync_status: str | None = None
 
     @classmethod
-    def from_model(cls, event: Event) -> "EventOut":
+    def from_model(cls, event: Event, sync_status: str | None = None) -> "EventOut":
         return cls(
             id=event.id,
             created_at=event.created_at,
@@ -77,4 +78,5 @@ class EventOut(BaseModel):
                 EventPersonLink(person_id=link.person_id, role=link.role)
                 for link in (event.people_links or [])
             ],
+            sync_status=sync_status,
         )

@@ -12,6 +12,7 @@ from app.config import settings
 from app.database import engine
 from app.routers import (
     auth,
+    calendar,
     dashboard,
     events,
     health,
@@ -56,6 +57,7 @@ app.include_router(records.router)
 app.include_router(recordings.router)
 app.include_router(staging.router)
 app.include_router(dashboard.router)
+app.include_router(calendar.router)
 
 _static_dir = Path(
     os.environ.get("STATIC_DIR") or Path(__file__).resolve().parent.parent / "static"

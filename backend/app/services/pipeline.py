@@ -1,3 +1,4 @@
+import logging
 import uuid
 from datetime import timedelta
 from pathlib import Path
@@ -25,6 +26,9 @@ from app.schemas.pipeline import (
 from app.services.audio import is_archived_opus_path, transcode_to_opus
 from app.services.context_lookup import build_local_context, parse_uuid
 from app.services.gemini_client import GeminiProvider
+from app.services.google_calendar import sync_task_to_calendar
+
+logger = logging.getLogger("mimir.pipeline")
 
 _MIME_BY_SUFFIX: dict[str, str] = {
     ".ogg": "audio/ogg",
@@ -357,6 +361,7 @@ async def process_recording(
         decision = enforce_routing_guardrails(raw_decision, valid_person_ids)
 
         auto_refs: list[dict[str, Any]] = []
+        auto_committed_due_tasks: list[Task] = []
         staged_count = 0
 
         for person_dec in decision.people:
@@ -383,6 +388,8 @@ async def process_recording(
                 )
                 db.add(task)
                 await db.flush()
+                if task.due_at is not None:
+                    auto_committed_due_tasks.append(task)
                 auto_refs.append(
                     {"table": "tasks", "id": str(task.id), "title": task.title, "undone": False}
                 )
@@ -454,6 +461,11 @@ async def process_recording(
 
         await db.commit()
         await db.refresh(recording)
+        for task in auto_committed_due_tasks:
+            try:
+                await sync_task_to_calendar(db, task)
+            except Exception as cal_exc:
+                logger.warning("Best-effort task calendar sync failed for %s: %s", task.id, cal_exc)
         return recording
     except Exception as exc:
         await db.rollback()

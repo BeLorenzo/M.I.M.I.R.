@@ -23,6 +23,7 @@ from app.schemas.staging import (
     StagingProposalOut,
 )
 from app.services.context_lookup import parse_uuid
+from app.services.google_calendar import sync_event_to_calendar, sync_task_to_calendar
 
 router = APIRouter(
     prefix="/api/staging",
@@ -390,6 +391,20 @@ async def _approve_single(
     await _sync_recording_completion(db, proposal.recording_id)
     await db.commit()
     await db.refresh(proposal)
+
+    if table == "events":
+        synced_event = (
+            await db.execute(select(Event).where(Event.id == applied_id))
+        ).scalar_one_or_none()
+        if synced_event is not None:
+            await sync_event_to_calendar(db, synced_event)
+    elif table == "tasks":
+        synced_task = (
+            await db.execute(select(Task).where(Task.id == applied_id))
+        ).scalar_one_or_none()
+        if synced_task is not None and synced_task.due_at is not None:
+            await sync_task_to_calendar(db, synced_task)
+
     return ApproveProposalResponse(
         proposal=StagingProposalOut.from_model(proposal),
         applied_table=table,

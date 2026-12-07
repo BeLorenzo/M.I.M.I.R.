@@ -9,8 +9,10 @@ from sqlalchemy.orm import selectinload
 from app.auth import require_auth
 from app.database import get_db
 from app.models.event import Event, EventPerson
+from app.models.sync import ExternalSync
 from app.routers._helpers import apply_updates, ensure_people_exist
 from app.schemas.event import EventCreate, EventOut, EventPersonLink, EventUpdate
+from app.services.google_calendar import GOOGLE_CALENDAR_PROVIDER, sync_event_to_calendar
 
 router = APIRouter(
     prefix="/api/events",
@@ -36,6 +38,22 @@ def _dedupe_event_people(links: list[EventPersonLink]) -> list[EventPersonLink]:
     for link in links:
         seen[link.person_id] = link
     return list(seen.values())
+
+
+async def _load_event_sync_map(
+    db: AsyncSession, event_ids: list[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    if not event_ids:
+        return {}
+    rows = (
+        await db.execute(
+            select(ExternalSync.event_id, ExternalSync.sync_status).where(
+                ExternalSync.provider == GOOGLE_CALENDAR_PROVIDER,
+                ExternalSync.event_id.in_(event_ids),
+            )
+        )
+    ).all()
+    return {event_id: sync_status for event_id, sync_status in rows if event_id is not None}
 
 
 @router.get("", response_model=list[EventOut])
@@ -69,7 +87,8 @@ async def list_events(
 
     stmt = stmt.order_by(Event.start_at.asc()).limit(limit).offset(offset)
     events = (await db.execute(stmt)).scalars().unique().all()
-    return [EventOut.from_model(event) for event in events]
+    sync_map = await _load_event_sync_map(db, [event.id for event in events])
+    return [EventOut.from_model(event, sync_status=sync_map.get(event.id)) for event in events]
 
 
 @router.post("", response_model=EventOut, status_code=status.HTTP_201_CREATED)
@@ -88,7 +107,8 @@ async def create_event(
     db.add(event)
     await db.commit()
     event = await _get_event_or_404(db, event.id)
-    return EventOut.from_model(event)
+    sync_row = await sync_event_to_calendar(db, event)
+    return EventOut.from_model(event, sync_status=sync_row.sync_status if sync_row else None)
 
 
 @router.get("/{event_id}", response_model=EventOut)
@@ -97,7 +117,8 @@ async def get_event(
     db: AsyncSession = Depends(get_db),
 ) -> EventOut:
     event = await _get_event_or_404(db, event_id)
-    return EventOut.from_model(event)
+    sync_map = await _load_event_sync_map(db, [event.id])
+    return EventOut.from_model(event, sync_status=sync_map.get(event.id))
 
 
 @router.patch("/{event_id}", response_model=EventOut)
@@ -131,7 +152,11 @@ async def update_event(
 
     await db.commit()
     event = await _get_event_or_404(db, event.id)
-    return EventOut.from_model(event)
+    sync_row = await sync_event_to_calendar(db, event)
+    if sync_row is not None:
+        return EventOut.from_model(event, sync_status=sync_row.sync_status)
+    sync_map = await _load_event_sync_map(db, [event.id])
+    return EventOut.from_model(event, sync_status=sync_map.get(event.id))
 
 
 @router.delete("/{event_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -142,3 +167,4 @@ async def delete_event(
     event = await _get_event_or_404(db, event_id)
     event.deleted_at = datetime.now(UTC)
     await db.commit()
+    await sync_event_to_calendar(db, event)

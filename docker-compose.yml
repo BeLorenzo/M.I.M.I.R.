@@ -45,6 +45,7 @@ services:
       - "127.0.0.1:${API_PORT:-8000}:8000"
     volumes:
       - ${AUDIO_STORAGE_PATH:-./data/audio}:/data/audio
+      - ${GOOGLE_CALENDAR_SECRETS_DIR:-./secrets}:/run/secrets:ro
     healthcheck:
       test:
         [
@@ -77,6 +78,7 @@ services:
       AUDIO_STORAGE_PATH: /data/audio
     volumes:
       - ${AUDIO_STORAGE_PATH:-./data/audio}:/data/audio
+      - ${GOOGLE_CALENDAR_SECRETS_DIR:-./secrets}:/run/secrets:ro
 
 volumes:
   pgdata:

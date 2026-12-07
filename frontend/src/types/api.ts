@@ -53,6 +53,27 @@ export interface EventItem {
   source: "app" | "google_calendar";
   source_recording_id: string | null;
   people: EventPersonLink[];
+  sync_status?: "synced" | "pending_push" | "pending_delete" | "error" | "deleted_remote" | null;
+}
+
+export interface CalendarStatus {
+  enabled: boolean;
+  configured: boolean;
+  reason: string | null;
+  calendar_id: string | null;
+  sync_interval_min: number;
+  last_pull_at: string | null;
+  last_error: string | null;
+  synced_events_count: number;
+  synced_tasks_count: number;
+  pending_count: number;
+  error_count: number;
+}
+
+export interface CalendarSyncResult {
+  push: { retried: number; succeeded: number; failed: number };
+  pull: { created: number; updated: number; deleted: number; skipped: number };
+  status: CalendarStatus;
 }
 
 export interface TaskItem {
