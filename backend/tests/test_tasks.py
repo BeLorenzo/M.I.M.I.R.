@@ -96,3 +96,33 @@ async def test_tasks_due_at_crud_and_ordering(auth_client: AsyncClient) -> None:
     cleared = await auth_client.patch(f"/api/tasks/{target_id}", json={"due_at": None})
     assert cleared.status_code == 200
     assert cleared.json()["due_at"] is None
+
+
+@pytest.mark.asyncio
+async def test_tasks_due_filters(auth_client: AsyncClient) -> None:
+    now = datetime.now(UTC).replace(microsecond=0)
+    due_in_2d = now + timedelta(days=2)
+    due_in_10d = now + timedelta(days=10)
+
+    for payload in (
+        {"title": "Senza data", "list_group": "generale"},
+        {"title": "Tra 2 giorni", "list_group": "lavoro", "due_at": due_in_2d.isoformat()},
+        {"title": "Tra 10 giorni", "list_group": "casa", "due_at": due_in_10d.isoformat()},
+    ):
+        resp = await auth_client.post("/api/tasks", json=payload)
+        assert resp.status_code == 201, resp.text
+
+    only_due = await auth_client.get("/api/tasks", params={"has_due": "true"})
+    assert [t["title"] for t in only_due.json()] == ["Tra 2 giorni", "Tra 10 giorni"]
+
+    no_due = await auth_client.get("/api/tasks", params={"has_due": "false"})
+    assert [t["title"] for t in no_due.json()] == ["Senza data"]
+
+    within_5d = await auth_client.get(
+        "/api/tasks",
+        params={
+            "due_after": now.isoformat(),
+            "due_before": (now + timedelta(days=5)).isoformat(),
+        },
+    )
+    assert [t["title"] for t in within_5d.json()] == ["Tra 2 giorni"]
