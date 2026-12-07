@@ -30,7 +30,7 @@ Hai un **Pi 4 (≥4 GB RAM)** con OS su **SSD** e **2 HDD**, di cui ~2 GB usati 
 | **Database** | **PostgreSQL 17 + `pgvector`** (`pgvector/pgvector:pg17` ARM64) | `mem_limit: 512m` (`shared_buffers=128MB`, `work_mem=4MB`). Dati su SSD; **archivio audio e backup notturni su uno dei 2 HDD**. |
 | **Accesso Remoto** | **Tailscale + `tailscale serve --bg http://localhost:8000`** | Zero porte aperte sul router, **HTTPS automatico** (`https://<pi>.<tailnet>.ts.net`). Verificare in Fase 0 che MagicDNS e Pi-hole non si pestino i piedi. |
 | **Sicurezza App** | PIN/Password personale + Session Cookie `HttpOnly` / Bearer Token | Protezione extra applicativa anche dentro la tailnet. |
-| **Backup Doppio** | Cron notturno `pg_dump` compresso → **HDD locale + Google Drive cifrato (`rclone`)** | Ripristino istantaneo da HDD + sicurezza off-site sul tuo spazio Google AI Pro. |
+| **Backup Locale** | Cron notturno `pg_dump` compresso (`.sql.gz`) → **HDD locale** | Ripristino istantaneo da HDD con rotazione automatica (ultimi 30 giorni). |
 
 > **Nota audio raw:** A differenza di un piano "tutto su browser", avendo **2 HDD** sul Raspberry non sei costretto a buttare i file audio subito dopo l'analisi. Conviene comprimerli in **Opus 24 kbps** sugli HDD (100 ore di vocali = ~1 GB) con eventuale pulizia automatica solo dopo 60–90 giorni.
 
@@ -64,7 +64,6 @@ flowchart LR
     subgraph Cloud["Servizi Esterni"]
         GEM["Gemini API<br/>(3.8 Flash / 4 Hydrogen / Embedding 2)"]
         GCAL["Google Calendar<br/>(Service Account 2-Way)"]
-        GDRV["Google Drive<br/>(rclone Backup Cifrato)"]
     end
 
     PIX -->|"Condividi Audio"| PWA
@@ -75,7 +74,6 @@ flowchart LR
     WRK <--> HDD
     WRK -->|"Step 1 + Embeddings + Step 2"| GEM
     API <-->|"Push Approvati / Pull Conflitti"| GCAL
-    WRK -.->|"Cron Notturno"| GDRV
 ```
 
 ### Smart Routing (Doppia Strada di Approvazione)
@@ -361,7 +359,7 @@ Lasciare un'app OAuth Google in *"Testing"* fa scadere il refresh token ogni 7 g
   2. **Sync su Google Calendar dei `tasks` con scadenza (`due_at`):** quando un task ha una `due_at` esplicita, creazione/aggiornamento automatico di un promemoria/evento *all-day* sul giorno di scadenza (e rimozione/aggiornamento quando il task viene completato, modificato o eliminato, estendendo `external_syncs`).
   3. Job ogni 15 minuti per pull incrementale degli eventi dal tuo Google Calendar (per vederli in app e rilevare conflitti nello Step 2).
   4. **Notifiche push sul telefono:** via Web Push PWA (o `ntfy`), soprattutto come **reminder quando stanno scadendo task/attività** sincronizzate col calendario, più avvisi su fine analisi vocale ed eventuali alert fermi in Inbox.
-  5. Cronjob notturno sul Raspberry: `pg_dump` compresso su HDD locale + copia cifrata su Google Drive (`rclone`).
+  5. Cronjob notturno sul Raspberry: `pg_dump` compresso (`.sql.gz`) su HDD locale con rotazione automatica (ultimi 30 giorni).
   *(Nota: le domande in linguaggio naturale su Mimir passano via **Fase 6 (`mimir-mcp`)** dentro Antigravity a costo \$0 di API Key; in PWA resta la ricerca globale SQL/FTS gratuita.)*
 * **Verifica:** Crei un impegno sul sito di Google Calendar da PC, poi mandi un vocale dal Pixel su quell'orario → l'Inbox ti blocca segnalando il conflitto.
 

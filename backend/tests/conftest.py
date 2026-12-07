@@ -14,6 +14,7 @@ from app.config import settings
 from app.database import get_db
 from app.main import app
 from app.services.google_calendar import set_calendar_provider_override
+from app.services.web_push import set_push_provider_override
 
 TEST_DB_NAME = "mimir_test"
 
@@ -67,7 +68,8 @@ async def clean_db(test_session_maker: async_sessionmaker[AsyncSession]) -> None
         await session.execute(
             text(
                 "TRUNCATE TABLE "
-                "sync_states, external_syncs, staging_proposals, record_people, records, "
+                "notification_logs, push_subscriptions, sync_states, external_syncs, "
+                "staging_proposals, record_people, records, "
                 "ideas, tasks, event_people, events, people, recordings "
                 "RESTART IDENTITY CASCADE"
             )
@@ -76,10 +78,15 @@ async def clean_db(test_session_maker: async_sessionmaker[AsyncSession]) -> None
 
 
 @pytest.fixture(autouse=True)
-def disable_real_google_calendar(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Prevent tests from ever hitting a real Google Calendar configured in .env."""
+def disable_external_integrations(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Prevent tests from hitting real Google Calendar or Web Push endpoints configured in .env."""
     monkeypatch.setattr(settings, "google_calendar_enabled", False)
+    monkeypatch.setattr(settings, "google_calendar_id", "")
+    monkeypatch.setattr(settings, "web_push_enabled", False)
+    monkeypatch.setattr(settings, "vapid_public_key", "")
+    monkeypatch.setattr(settings, "vapid_private_key", "")
     set_calendar_provider_override(None)
+    set_push_provider_override(None)
 
 
 @pytest_asyncio.fixture

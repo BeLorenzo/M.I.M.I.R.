@@ -18,6 +18,11 @@ from app.services.google_calendar import (
     run_calendar_sync_cycle,
 )
 from app.services.pipeline import process_recording
+from app.services.web_push import (
+    PushProvider,
+    dispatch_due_reminders,
+    get_web_push_config_status,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -96,6 +101,23 @@ async def run_calendar_sync_tick(
     return True
 
 
+async def run_reminder_tick(
+    session_maker=async_session_maker,
+    provider: PushProvider | None = None,
+) -> bool:
+    """Dispatch Web Push reminders for upcoming events and due tasks when configured."""
+    if provider is None:
+        configured, _ = get_web_push_config_status()
+        if not configured:
+            return False
+
+    async with session_maker() as db:
+        result = await dispatch_due_reminders(db, provider=provider)
+    if result["events_notified"] > 0 or result["tasks_notified"] > 0:
+        logger.info("Dispatched Web Push reminders: %s", result)
+    return True
+
+
 async def run_worker() -> None:
     """Poll the recordings table until shutdown signal arrives."""
     stop_event = asyncio.Event()
@@ -111,6 +133,8 @@ async def run_worker() -> None:
 
     calendar_interval_sec = max(60, settings.google_calendar_sync_interval_min * 60)
     last_calendar_sync_at: float | None = None
+    reminder_interval_sec = max(30, settings.reminder_poll_interval_sec)
+    last_reminder_at: float | None = None
 
     try:
         while not stop_event.is_set():
@@ -121,6 +145,13 @@ async def run_worker() -> None:
                     await run_calendar_sync_tick()
                 except Exception as cal_exc:
                     logger.warning("Periodic Google Calendar sync failed: %s", cal_exc)
+
+            if last_reminder_at is None or (now_mono - last_reminder_at) >= reminder_interval_sec:
+                last_reminder_at = now_mono
+                try:
+                    await run_reminder_tick()
+                except Exception as push_exc:
+                    logger.warning("Periodic Web Push reminder check failed: %s", push_exc)
 
             did_work = False
             try:

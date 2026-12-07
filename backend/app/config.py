@@ -38,6 +38,17 @@ class Settings(BaseSettings):
     google_calendar_credentials_path: str = "/run/secrets/google-calendar-sa.json"
     google_calendar_id: str = ""
     google_calendar_sync_interval_min: int = 15
+    google_calendar_pull_past_days: int = 30
+    google_calendar_pull_future_days: int = 365
+
+    # Web Push (VAPID)
+    web_push_enabled: bool = False
+    vapid_public_key: str = ""
+    vapid_private_key: str = ""
+    vapid_subject: str = "mailto:mimir@localhost"
+    reminder_lead_minutes: int = 30
+    reminder_task_hour_local: int = 9
+    reminder_poll_interval_sec: int = 300
 
     @property
     def cors_origins_list(self) -> list[str]:

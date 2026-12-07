@@ -103,6 +103,7 @@ class FakeCalendarProvider:
         calendar_id: str,
         sync_token: str | None = None,
         time_min: datetime | None = None,
+        time_max: datetime | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
         if sync_token is not None:
             if self.expire_next_sync_token:
@@ -116,7 +117,26 @@ class FakeCalendarProvider:
             next_token = f"tok:{len(self.changes)}"
             return delta, next_token
 
-        all_items = [dict(ev) for ev in self.events.values()]
+        all_items: list[dict[str, Any]] = []
+        for ev in self.events.values():
+            if ev.get("status") == "cancelled":
+                all_items.append(dict(ev))
+                continue
+            start_obj = ev.get("start") or {}
+            ev_start: datetime | None = None
+            if start_obj.get("dateTime"):
+                ev_start = datetime.fromisoformat(str(start_obj["dateTime"]))
+            elif start_obj.get("date"):
+                ev_start = datetime.fromisoformat(f"{start_obj['date']}T00:00:00+00:00")
+            if ev_start is not None:
+                if ev_start.tzinfo is None:
+                    ev_start = ev_start.replace(tzinfo=UTC)
+                if time_min is not None and ev_start < time_min:
+                    continue
+                if time_max is not None and ev_start > time_max:
+                    continue
+            all_items.append(dict(ev))
+
         next_token = f"tok:{len(self.changes)}"
         return all_items, next_token
 
@@ -375,14 +395,19 @@ async def test_task_due_at_lifecycle_and_undo(
 
 
 @pytest.mark.asyncio
-async def test_incremental_pull_conflict_detection_and_410_resync(
+async def test_sliding_window_pull_conflict_detection_and_purge(
     auth_client: AsyncClient,
     test_session_maker: async_sessionmaker[AsyncSession],
     fake_calendar: FakeCalendarProvider,
 ) -> None:
-    # Seed one external Google Calendar event + one Mimir task event (must be skipped on pull)
-    ext_start = datetime(2026, 12, 20, 14, 0, tzinfo=UTC)
-    ext_end = datetime(2026, 12, 20, 15, 30, tzinfo=UTC)
+    # Seed:
+    # - 1 event within window (+13 days)
+    # - 1 far-future recurring instance beyond +365 days (+500 days -> must NOT be pulled)
+    # - 1 Mimir task event (must be skipped on pull)
+    # - 1 stale pre-existing 2030 event in local DB from google_calendar (must be purged)
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    ext_start = now + timedelta(days=13)
+    ext_end = ext_start + timedelta(minutes=90)
     fake_calendar.seed_external_event(
         ext_id="ext_call_1",
         summary="Call Cliente Rossi",
@@ -390,20 +415,49 @@ async def test_incremental_pull_conflict_detection_and_410_resync(
         end_at=ext_end,
         location="Google Meet",
     )
+    fake_calendar.seed_external_event(
+        ext_id="ext_far_future_2028",
+        summary="Compleanno Alessandro",
+        start_at=now + timedelta(days=500),
+        end_at=now + timedelta(days=500, hours=1),
+    )
     await auth_client.post(
         "/api/tasks",
         json={
             "title": "Task da non re-importare",
             "list_group": "lavoro",
-            "due_at": datetime(2026, 12, 21, 22, 59, tzinfo=UTC).isoformat(),
+            "due_at": (now + timedelta(days=14)).isoformat(),
         },
     )
 
-    # 1. First pull imports ext_call_1 and skips the Mimir task
+    async with test_session_maker() as db:
+        stale_ev = Event(
+            title="Compleanno Alessandro",
+            start_at=now + timedelta(days=900),
+            end_at=now + timedelta(days=900, hours=1),
+            source=GOOGLE_CALENDAR_PROVIDER,
+            status="confirmed",
+        )
+        db.add(stale_ev)
+        await db.flush()
+        db.add(
+            ExternalSync(
+                entity_type="event",
+                event_id=stale_ev.id,
+                provider=GOOGLE_CALENDAR_PROVIDER,
+                external_id="stale_2029_instance",
+                calendar_id="test-calendar@example.com",
+                sync_status="synced",
+            )
+        )
+        await db.commit()
+
+    # 1. Pull imports ext_call_1, skips task & far-future >365d, purges stale_2029_instance
     sync_resp = await auth_client.post("/api/calendar/sync")
     assert sync_resp.status_code == 200, sync_resp.text
     sync_data = sync_resp.json()
     assert sync_data["pull"]["created"] == 1
+    assert sync_data["pull"]["deleted"] == 1
     assert sync_data["pull"]["skipped"] >= 1
 
     events_resp = await auth_client.get("/api/events")
@@ -417,14 +471,14 @@ async def test_incremental_pull_conflict_detection_and_410_resync(
     # 2. Step 2 context lookup sees the pulled Google Calendar event as an overlapping conflict
     async with test_session_maker() as db:
         extraction = Step1Extraction(
-            transcript="Devo mettere un appuntamento il 20 dicembre alle 14:30",
-            summary="Appuntamento 20 dicembre",
+            transcript="Devo mettere un appuntamento tra 13 giorni",
+            summary="Appuntamento in conflitto",
             events=[
                 ExtractedEvent(
                     temp_id="ev_new",
                     title="Dal commercialista",
-                    start_at=datetime(2026, 12, 20, 14, 30, tzinfo=UTC),
-                    end_at=datetime(2026, 12, 20, 15, 30, tzinfo=UTC),
+                    start_at=ext_start + timedelta(minutes=30),
+                    end_at=ext_start + timedelta(minutes=90),
                 )
             ],
         )
@@ -435,9 +489,9 @@ async def test_incremental_pull_conflict_detection_and_410_resync(
         assert overlaps[0]["source"] == "google_calendar"
 
         state = (await db.execute(select(SyncState))).scalar_one()
-        assert state.sync_token is not None
+        assert state.last_pull_at is not None
 
-    # 3. Remote update -> incremental pull updates local event
+    # 3. Remote update -> pull updates local event
     fake_calendar.seed_external_event(
         ext_id="ext_call_1",
         summary="Call Cliente Rossi (Spostata)",
@@ -453,9 +507,8 @@ async def test_incremental_pull_conflict_detection_and_410_resync(
     assert events_after_upd[0]["title"] == "Call Cliente Rossi (Spostata)"
     assert events_after_upd[0]["location"] == "Zoom"
 
-    # 4. 410 Gone expired syncToken -> automatic full resync + remote cancellation
+    # 4. Remote cancellation -> soft-deletes local event
     fake_calendar.cancel_external_event("ext_call_1")
-    fake_calendar.expire_next_sync_token = True
     sync_del = await auth_client.post("/api/calendar/sync")
     assert sync_del.status_code == 200
     assert sync_del.json()["pull"]["deleted"] == 1

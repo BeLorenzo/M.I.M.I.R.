@@ -76,6 +76,32 @@ export interface CalendarSyncResult {
   status: CalendarStatus;
 }
 
+export interface PushSubscriptionItem {
+  id: string;
+  created_at: string;
+  endpoint: string;
+  device_label: string | null;
+  is_active: boolean;
+  last_sent_at: string | null;
+  last_error: string | null;
+}
+
+export interface PushStatus {
+  enabled: boolean;
+  configured: boolean;
+  reason: string | null;
+  vapid_public_key: string | null;
+  active_subscriptions_count: number;
+  subscriptions: PushSubscriptionItem[];
+  reminder_lead_minutes: number;
+  reminder_task_hour_local: number;
+}
+
+export interface PushTestResult {
+  sent: number;
+  failed: number;
+}
+
 export interface TaskItem {
   id: string;
   created_at: string;

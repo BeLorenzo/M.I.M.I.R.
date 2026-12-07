@@ -17,6 +17,7 @@ from app.routers import (
     events,
     health,
     ideas,
+    notifications,
     people,
     recordings,
     records,
@@ -58,6 +59,7 @@ app.include_router(recordings.router)
 app.include_router(staging.router)
 app.include_router(dashboard.router)
 app.include_router(calendar.router)
+app.include_router(notifications.router)
 
 _static_dir = Path(
     os.environ.get("STATIC_DIR") or Path(__file__).resolve().parent.parent / "static"

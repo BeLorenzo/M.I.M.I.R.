@@ -8,6 +8,9 @@ import type {
   HealthResponse,
   IdeaItem,
   Person,
+  PushStatus,
+  PushSubscriptionItem,
+  PushTestResult,
   RecordItem,
   RecordingItem,
   StagingProposal,
@@ -236,4 +239,26 @@ export const api = {
 
   triggerCalendarSync: () =>
     apiFetch<CalendarSyncResult>("/api/calendar/sync", { method: "POST" }),
+
+  // Web Push Notifications
+  notificationsStatus: () => apiFetch<PushStatus>("/api/notifications/status"),
+
+  subscribePush: (payload: {
+    endpoint: string;
+    keys: { p256dh: string; auth: string };
+    device_label?: string;
+  }) =>
+    apiFetch<PushSubscriptionItem>("/api/notifications/subscribe", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  unsubscribePush: (endpoint: string) =>
+    apiFetch<void>("/api/notifications/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ endpoint }),
+    }),
+
+  sendTestPush: () =>
+    apiFetch<PushTestResult>("/api/notifications/test", { method: "POST" }),
 };

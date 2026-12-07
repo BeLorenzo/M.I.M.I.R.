@@ -14,10 +14,33 @@ import { SettingsCostsView } from "./views/SettingsCostsView";
 import { TasksView } from "./views/TasksView";
 
 const SESSION_HINT_KEY = "mimir_has_session";
+const VALID_TABS = new Set<AppTab>([
+  "home",
+  "inbox",
+  "agenda",
+  "tasks",
+  "ideas",
+  "people",
+  "diary",
+  "settings",
+]);
+
+function readInitialTab(): AppTab {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get("tab") as AppTab | null;
+    if (tab && VALID_TABS.has(tab)) {
+      return tab;
+    }
+  } catch {
+    // ignore URL parsing errors
+  }
+  return "home";
+}
 
 export function App() {
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<AppTab>("home");
+  const [activeTab, setActiveTab] = useState<AppTab>(() => readInitialTab());
   const [focusedPersonId, setFocusedPersonId] = useState<string | null>(null);
   const [hasLocalSession, setHasLocalSession] = useState<boolean>(() => {
     try {
@@ -83,8 +106,17 @@ export function App() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    let dirty = false;
     if (params.get("shared")) {
       void refreshQueue().then(() => syncNow());
+      dirty = true;
+    }
+    const tab = params.get("tab") as AppTab | null;
+    if (tab && VALID_TABS.has(tab)) {
+      setActiveTab(tab);
+      dirty = true;
+    }
+    if (dirty) {
       window.history.replaceState({}, "", "/");
     }
   }, [refreshQueue, syncNow]);
