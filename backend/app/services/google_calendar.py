@@ -56,6 +56,7 @@ class CalendarProvider(Protocol):
         calendar_id: str,
         sync_token: str | None = None,
         time_min: datetime | None = None,
+        time_max: datetime | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]: ...
 
 
@@ -177,6 +178,7 @@ class RealGoogleCalendarProvider:
         calendar_id: str,
         sync_token: str | None = None,
         time_min: datetime | None = None,
+        time_max: datetime | None = None,
     ) -> tuple[list[dict[str, Any]], str | None]:
         headers = await self._auth_headers()
         items: list[dict[str, Any]] = []
@@ -199,6 +201,8 @@ class RealGoogleCalendarProvider:
                     }
                     if time_min is not None:
                         params["timeMin"] = time_min.astimezone(UTC).isoformat()
+                    if time_max is not None:
+                        params["timeMax"] = time_max.astimezone(UTC).isoformat()
 
                 if next_page_token:
                     params["pageToken"] = next_page_token
@@ -571,7 +575,7 @@ async def pull_calendar_changes(
     db: AsyncSession,
     provider: CalendarProvider | None = None,
 ) -> dict[str, int]:
-    """Incrementally pull changes from Google Calendar into local events."""
+    """Pull Google Calendar events within a sliding [-past_days, +future_days] window."""
     active_provider = _resolve_provider(provider)
     if active_provider is None:
         return {"created": 0, "updated": 0, "deleted": 0, "skipped": 0}
@@ -591,22 +595,12 @@ async def pull_calendar_changes(
         await db.flush()
 
     now = datetime.now(UTC)
-    default_time_min = now - timedelta(days=30)
+    win_start = now - timedelta(days=settings.google_calendar_pull_past_days)
+    win_end = now + timedelta(days=settings.google_calendar_pull_future_days)
 
     try:
-        if state.sync_token:
-            items, next_sync_token = await active_provider.list_events(
-                calendar_id, sync_token=state.sync_token
-            )
-        else:
-            items, next_sync_token = await active_provider.list_events(
-                calendar_id, time_min=default_time_min
-            )
-    except CalendarSyncTokenExpiredError:
-        logger.info("Google Calendar syncToken expired for %s; running full resync", calendar_id)
-        state.sync_token = None
-        items, next_sync_token = await active_provider.list_events(
-            calendar_id, time_min=default_time_min
+        items, _ = await active_provider.list_events(
+            calendar_id, time_min=win_start, time_max=win_end
         )
     except Exception as exc:
         state.last_error = str(exc)[:500]
@@ -617,6 +611,7 @@ async def pull_calendar_changes(
     updated = 0
     deleted = 0
     skipped = 0
+    seen_active_ext_ids: set[str] = set()
 
     for item in items:
         ext_id = item.get("id")
@@ -643,6 +638,10 @@ async def pull_calendar_changes(
                 local_event = (
                     await db.execute(select(Event).where(Event.id == sync_row.event_id))
                 ).scalar_one_or_none()
+                was_active = (
+                    sync_row.sync_status != "deleted_remote"
+                    or (local_event is not None and local_event.deleted_at is None)
+                )
                 if local_event is not None and local_event.deleted_at is None:
                     local_event.deleted_at = now
                     local_event.status = "cancelled"
@@ -650,7 +649,10 @@ async def pull_calendar_changes(
                 sync_row.etag = item.get("etag") or sync_row.etag
                 sync_row.last_synced_at = now
                 sync_row.last_error = None
-                deleted += 1
+                if was_active:
+                    deleted += 1
+                else:
+                    skipped += 1
             else:
                 skipped += 1
             continue
@@ -660,6 +662,7 @@ async def pull_calendar_changes(
             skipped += 1
             continue
         start_at, end_at, all_day = parsed_times
+        seen_active_ext_ids.add(ext_id)
 
         title = (item.get("summary") or "").strip() or "(Senza titolo)"
         description = item.get("description") or None
@@ -747,8 +750,32 @@ async def pull_calendar_changes(
             )
             created += 1
 
-    if next_sync_token:
-        state.sync_token = next_sync_token
+    # Reconcile and purge any previously pulled external events missing from the active window
+    # (e.g., cancelled externally or far-future recurring instances beyond pull_future_days).
+    existing_synced_rows = (
+        await db.execute(
+            select(ExternalSync, Event)
+            .join(Event, Event.id == ExternalSync.event_id)
+            .where(
+                ExternalSync.provider == GOOGLE_CALENDAR_PROVIDER,
+                ExternalSync.calendar_id == calendar_id,
+                ExternalSync.entity_type == "event",
+                ExternalSync.sync_status == "synced",
+                Event.source == GOOGLE_CALENDAR_PROVIDER,
+                Event.deleted_at.is_(None),
+            )
+        )
+    ).all()
+    for sync_row, local_event in existing_synced_rows:
+        if sync_row.external_id not in seen_active_ext_ids and local_event.start_at >= win_start:
+            local_event.deleted_at = now
+            local_event.status = "cancelled"
+            sync_row.sync_status = "deleted_remote"
+            sync_row.last_synced_at = now
+            sync_row.last_error = None
+            deleted += 1
+
+    state.sync_token = None
     state.last_pull_at = now
     state.last_error = None
     await db.commit()

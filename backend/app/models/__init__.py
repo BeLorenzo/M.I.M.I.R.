@@ -2,6 +2,7 @@ from app.database import Base
 from app.models.event import Event, EventPerson
 from app.models.idea import Idea
 from app.models.person import Person
+from app.models.push import NotificationLog, PushSubscription
 from app.models.record import Record, RecordPerson
 from app.models.recording import Recording
 from app.models.staging import StagingProposal
@@ -14,7 +15,9 @@ __all__ = [
     "EventPerson",
     "ExternalSync",
     "Idea",
+    "NotificationLog",
     "Person",
+    "PushSubscription",
     "Record",
     "RecordPerson",
     "Recording",

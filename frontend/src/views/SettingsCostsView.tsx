@@ -1,13 +1,35 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Calendar, Coins, RefreshCw, Search, Smartphone } from "lucide-react";
+import { Bell, BellOff, Calendar, Coins, RefreshCw, Search, Send, Smartphone } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime, formatDuration, formatUsd } from "../lib/format";
+
+function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
+  const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const rawData = window.atob(base64);
+  const buffer = new ArrayBuffer(rawData.length);
+  const outputArray = new Uint8Array(buffer);
+  for (let i = 0; i < rawData.length; ++i) {
+    outputArray[i] = rawData.charCodeAt(i);
+  }
+  return outputArray;
+}
 
 export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
   const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState("");
   const [submittedQ, setSubmittedQ] = useState("");
+  const [devicePushSubscribed, setDevicePushSubscribed] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [pushError, setPushError] = useState<string | null>(null);
+
+  const pushSupported =
+    typeof window !== "undefined" &&
+    "serviceWorker" in navigator &&
+    "PushManager" in window &&
+    "Notification" in window;
 
   const usageQuery = useQuery({
     queryKey: ["dashboard-usage"],
@@ -19,6 +41,19 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
     queryFn: () => api.calendarStatus(),
   });
 
+  const pushStatusQuery = useQuery({
+    queryKey: ["notifications-status"],
+    queryFn: () => api.notificationsStatus(),
+  });
+
+  useEffect(() => {
+    if (!pushSupported) return;
+    void navigator.serviceWorker.ready
+      .then((reg) => reg.pushManager.getSubscription())
+      .then((sub) => setDevicePushSubscribed(Boolean(sub)))
+      .catch(() => undefined);
+  }, [pushSupported]);
+
   const syncCalendarMutation = useMutation({
     mutationFn: () => api.triggerCalendarSync(),
     onSuccess: async () => {
@@ -29,6 +64,85 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
       ]);
     },
   });
+
+  const testPushMutation = useMutation({
+    mutationFn: () => api.sendTestPush(),
+    onSuccess: (res) => {
+      setPushError(null);
+      setPushMessage(`Notifica di test inviata (${res.sent} ok, ${res.failed} errori).`);
+      void queryClient.invalidateQueries({ queryKey: ["notifications-status"] });
+    },
+    onError: (err) => {
+      setPushMessage(null);
+      setPushError(err instanceof Error ? err.message : "Errore invio notifica di test");
+    },
+  });
+
+  const handleEnablePush = async () => {
+    if (!pushSupported) return;
+    const vapidKey = pushStatusQuery.data?.vapid_public_key;
+    if (!vapidKey) {
+      setPushError("Chiave pubblica VAPID non configurata sul server.");
+      return;
+    }
+    setPushBusy(true);
+    setPushError(null);
+    setPushMessage(null);
+    try {
+      const permission = await Notification.requestPermission();
+      if (permission !== "granted") {
+        setPushError("Permesso notifiche negato dal browser.");
+        return;
+      }
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(vapidKey),
+        });
+      }
+      const json = sub.toJSON();
+      if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+        throw new Error("Subscription browser incompleta.");
+      }
+      await api.subscribePush({
+        endpoint: json.endpoint,
+        keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
+        device_label: navigator.userAgent.includes("Android") ? "Pixel / Android PWA" : "Browser PC",
+      });
+      setDevicePushSubscribed(true);
+      setPushMessage("Notifiche push attivate su questo dispositivo.");
+      await queryClient.invalidateQueries({ queryKey: ["notifications-status"] });
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : "Errore attivazione push");
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  const handleDisablePush = async () => {
+    if (!pushSupported) return;
+    setPushBusy(true);
+    setPushError(null);
+    setPushMessage(null);
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) {
+        const endpoint = sub.endpoint;
+        await sub.unsubscribe();
+        await api.unsubscribePush(endpoint);
+      }
+      setDevicePushSubscribed(false);
+      setPushMessage("Notifiche push disattivate su questo dispositivo.");
+      await queryClient.invalidateQueries({ queryKey: ["notifications-status"] });
+    } catch (err) {
+      setPushError(err instanceof Error ? err.message : "Errore disattivazione push");
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const searchQuery = useQuery({
     queryKey: ["global-search", submittedQ],
@@ -286,6 +400,93 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
                 {syncCalendarMutation.data.push.succeeded}/{syncCalendarMutation.data.push.retried}.
               </p>
             ) : null}
+          </div>
+        ) : null}
+      </section>
+
+      {/* Web Push Notifications (PWA) */}
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bell className="h-5 w-5 text-[var(--mimir-accent)]" />
+            <h2 className="text-base font-bold">Notifiche Push (PWA)</h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {pushSupported && pushStatusQuery.data?.configured ? (
+              devicePushSubscribed ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDisablePush()}
+                  disabled={pushBusy}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3.5 text-xs font-semibold hover:border-rose-500/50 disabled:opacity-50"
+                >
+                  <BellOff className="h-3.5 w-3.5" />
+                  <span>Disattiva qui</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => void handleEnablePush()}
+                  disabled={pushBusy}
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
+                >
+                  <Bell className="h-3.5 w-3.5" />
+                  <span>{pushBusy ? "Attivo..." : "Attiva su questo dispositivo"}</span>
+                </button>
+              )
+            ) : null}
+
+            {pushStatusQuery.data?.configured &&
+            (pushStatusQuery.data.active_subscriptions_count > 0 || devicePushSubscribed) ? (
+              <button
+                type="button"
+                onClick={() => testPushMutation.mutate()}
+                disabled={testPushMutation.isPending}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3.5 text-xs font-semibold hover:border-[var(--mimir-accent)] disabled:opacity-50"
+              >
+                <Send className="h-3.5 w-3.5" />
+                <span>{testPushMutation.isPending ? "Invio..." : "Invia test"}</span>
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        {pushStatusQuery.isLoading ? (
+          <p className="text-sm text-[var(--mimir-muted)]">Verifica Web Push...</p>
+        ) : pushStatusQuery.data ? (
+          <div className="space-y-2.5 text-sm">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  pushStatusQuery.data.configured
+                    ? "bg-emerald-500/15 text-emerald-500"
+                    : "bg-slate-500/15 text-[var(--mimir-muted)]"
+                }`}
+              >
+                {pushStatusQuery.data.configured ? "VAPID attivo" : "Non configurato"}
+              </span>
+              <span className="text-[var(--mimir-muted)]">
+                Dispositivi attivi: <strong>{pushStatusQuery.data.active_subscriptions_count}</strong>
+              </span>
+              <span className="text-[var(--mimir-muted)]">
+                · Reminder: -{pushStatusQuery.data.reminder_lead_minutes} min eventi, ore{" "}
+                {String(pushStatusQuery.data.reminder_task_hour_local).padStart(2, "0")}:00 task giornalieri
+              </span>
+            </div>
+
+            {!pushSupported ? (
+              <p className="text-xs text-amber-500">
+                Questo browser o contesto non supporta Push API (su Android serve HTTPS Tailscale o localhost).
+              </p>
+            ) : null}
+
+            {pushStatusQuery.data.reason ? (
+              <p className="text-xs text-[var(--mimir-muted)]">{pushStatusQuery.data.reason}</p>
+            ) : null}
+
+            {pushMessage ? <p className="text-xs text-emerald-500">{pushMessage}</p> : null}
+            {pushError ? <p className="text-xs text-rose-500">{pushError}</p> : null}
           </div>
         ) : null}
       </section>

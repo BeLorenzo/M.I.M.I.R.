@@ -27,6 +27,7 @@ from app.services.audio import is_archived_opus_path, transcode_to_opus
 from app.services.context_lookup import build_local_context, parse_uuid
 from app.services.gemini_client import GeminiProvider
 from app.services.google_calendar import sync_task_to_calendar
+from app.services.web_push import notify_recording_finished
 
 logger = logging.getLogger("mimir.pipeline")
 
@@ -466,6 +467,10 @@ async def process_recording(
                 await sync_task_to_calendar(db, task)
             except Exception as cal_exc:
                 logger.warning("Best-effort task calendar sync failed for %s: %s", task.id, cal_exc)
+        try:
+            await notify_recording_finished(db, recording, staged_count, len(auto_refs))
+        except Exception as push_exc:
+            logger.warning("Best-effort recording Web Push failed for %s: %s", recording.id, push_exc)
         return recording
     except Exception as exc:
         await db.rollback()
@@ -476,4 +481,8 @@ async def process_recording(
             failed_rec.status = "failed"
             failed_rec.error_message = str(exc)[:1000]
             await db.commit()
+            try:
+                await notify_recording_finished(db, failed_rec, 0, 0)
+            except Exception as push_exc:
+                logger.warning("Best-effort failure Web Push failed for %s: %s", failed_rec.id, push_exc)
         raise
