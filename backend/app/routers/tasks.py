@@ -39,6 +39,9 @@ async def list_tasks(
     is_completed: bool | None = None,
     person_id: uuid.UUID | None = None,
     priority: int | None = Query(default=None, ge=0, le=2),
+    due_after: datetime | None = None,
+    due_before: datetime | None = None,
+    has_due: bool | None = None,
     q: str | None = None,
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
@@ -53,6 +56,14 @@ async def list_tasks(
         stmt = stmt.where(Task.person_id == person_id)
     if priority is not None:
         stmt = stmt.where(Task.priority == priority)
+    if due_after is not None:
+        stmt = stmt.where(Task.due_at.is_not(None), Task.due_at >= due_after)
+    if due_before is not None:
+        stmt = stmt.where(Task.due_at.is_not(None), Task.due_at <= due_before)
+    if has_due is True:
+        stmt = stmt.where(Task.due_at.is_not(None))
+    elif has_due is False:
+        stmt = stmt.where(Task.due_at.is_(None))
     if q and q.strip():
         pattern = f"%{q.strip()}%"
         stmt = stmt.where(or_(Task.title.ilike(pattern), Task.notes.ilike(pattern)))
