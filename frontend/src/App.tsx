@@ -204,7 +204,7 @@ export function App() {
         />
       ) : null}
       {activeTab === "diary" ? <DiaryView onOpenPerson={openPerson} /> : null}
-      {activeTab === "settings" ? <SettingsCostsView isOnline={isOnline} /> : null}
+      {activeTab === "settings" ? <SettingsCostsView /> : null}
     </AppShell>
   );
 }

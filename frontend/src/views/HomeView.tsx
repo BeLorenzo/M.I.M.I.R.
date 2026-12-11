@@ -471,9 +471,7 @@ export function HomeView({
             Flusso Vocale
           </h1>
           <p className="text-sm text-[var(--mimir-muted)]">
-            Registra dal browser, carica un file audio oppure usa{" "}
-            <span className="font-medium text-[var(--mimir-text)]">Condividi → MIMIR</span> dal
-            Registratore Pixel.
+            Registra dal browser o carica un file audio.
           </p>
         </div>
         <button

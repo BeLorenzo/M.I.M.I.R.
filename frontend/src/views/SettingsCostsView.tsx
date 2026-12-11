@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Bell, BellOff, Calendar, Coins, RefreshCw, Search, Send, Smartphone } from "lucide-react";
+import { Bell, BellOff, Calendar, Coins, RefreshCw, Search, Send } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDateTime, formatDuration, formatUsd } from "../lib/format";
 
@@ -16,7 +16,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   return outputArray;
 }
 
-export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
+export function SettingsCostsView() {
   const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState("");
   const [submittedQ, setSubmittedQ] = useState("");
@@ -109,7 +109,7 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
       await api.subscribePush({
         endpoint: json.endpoint,
         keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-        device_label: navigator.userAgent.includes("Android") ? "Pixel / Android PWA" : "Browser PC",
+        device_label: navigator.userAgent.includes("Android") ? "Android PWA" : "Browser PC",
       });
       setDevicePushSubscribed(true);
       setPushMessage("Notifiche push attivate su questo dispositivo.");
@@ -159,12 +159,10 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
   const pctUsed = usage
     ? Math.min(100, (usage.current_month.cost_usd_est / usage.monthly_credit_usd) * 100)
     : 0;
-  const swActive = typeof navigator !== "undefined" && "serviceWorker" in navigator;
-
   return (
     <div className="space-y-6 pb-6">
       <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
-        Ricerca Globale, Costi &amp; PWA
+        Ricerca Globale, Costi &amp; Impostazioni
       </h1>
 
       {/* Global Search */}
@@ -524,44 +522,6 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
         ) : null}
       </section>
 
-      {/* PWA & Pixel Share Target Info */}
-      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
-        <div className="mb-2.5 flex items-center gap-2.5">
-          <Smartphone className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h2 className="font-display text-xl font-normal sm:text-2xl">
-            PWA &amp; Pixel 6a Share Target
-          </h2>
-        </div>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--mimir-muted)]">
-          <span className="inline-flex items-center gap-2">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                isOnline ? "bg-[var(--mimir-success)]" : "bg-[var(--mimir-danger)]"
-              }`}
-            />
-            <span>
-              Stato Raspberry:{" "}
-              <strong className="text-[var(--mimir-text)]">
-                {isOnline ? "Online" : "Offline"}
-              </strong>
-            </span>
-          </span>
-          <span>
-            Service Worker:{" "}
-            <strong className="text-[var(--mimir-text)]">
-              {swActive ? "Supportato" : "Non supportato"}
-            </strong>
-          </span>
-        </div>
-        <p className="mt-2.5 text-sm leading-relaxed text-[var(--mimir-muted)]">
-          Su Pixel 6a apri l&apos;URL HTTPS Tailscale in Chrome → menu{" "}
-          <strong className="text-[var(--mimir-text)]">
-            Aggiungi a schermata Home / Installa app
-          </strong>
-          . Da quel momento potrai registrare col Registratore Google nativo e fare{" "}
-          <strong className="text-[var(--mimir-text)]">Condividi → MIMIR</strong> anche offline.
-        </p>
-      </section>
     </div>
   );
 }
