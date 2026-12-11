@@ -76,6 +76,7 @@ if _static_dir.is_dir() and (_static_dir / "index.html").is_file():
         return FileResponse(
             _static_dir / "manifest.webmanifest",
             media_type="application/manifest+json",
+            headers={"Cache-Control": "no-cache"},
         )
 
     @app.get("/sw.js", include_in_schema=False)
@@ -94,4 +95,7 @@ if _static_dir.is_dir() and (_static_dir / "index.html").is_file():
             or full_path in {"api", "docs", "redoc", "openapi.json"}
         ):
             raise HTTPException(status_code=404, detail="Not Found")
-        return FileResponse(_static_dir / "index.html")
+        return FileResponse(
+            _static_dir / "index.html",
+            headers={"Cache-Control": "no-cache"},
+        )

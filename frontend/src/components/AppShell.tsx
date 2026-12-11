@@ -99,7 +99,7 @@ export function AppShell({
               <Menu className="h-5 w-5" />
             </button>
 
-            <img src="/icons/icon.svg" alt="" className="h-8 w-8 shrink-0 rounded-lg sm:h-9 sm:w-9" />
+            <img src="/icons/icon-v2.svg" alt="" className="h-8 w-8 shrink-0 rounded-lg sm:h-9 sm:w-9" />
             <div className="min-w-0">
               <span className="font-display block truncate text-xl leading-tight tracking-wide text-[var(--mimir-text)]">
                 <span className="md:hidden">{activeNav.label}</span>
@@ -250,7 +250,7 @@ export function AppShell({
       >
         <div className="flex items-center justify-between border-b border-[var(--mimir-border)] px-4 py-3.5">
           <div className="flex items-center gap-2.5">
-            <img src="/icons/icon.svg" alt="" className="h-8 w-8 rounded-lg" />
+            <img src="/icons/icon-v2.svg" alt="" className="h-8 w-8 rounded-lg" />
             <div>
               <p className="font-display text-xl leading-tight tracking-wide text-[var(--mimir-text)]">
                 M.I.M.I.R.

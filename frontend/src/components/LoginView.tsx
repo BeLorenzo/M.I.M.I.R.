@@ -31,7 +31,7 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
       <div className="w-full max-w-sm rounded-3xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-6 shadow-xl">
         <div className="mb-6 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <img src="/icons/icon.svg" alt="" className="h-10 w-10 rounded-lg" />
+            <img src="/icons/icon-v2.svg" alt="" className="h-10 w-10 rounded-lg" />
             <div>
               <h1 className="font-display text-2xl leading-tight tracking-wide text-[var(--mimir-text)]">
                 M.I.M.I.R.

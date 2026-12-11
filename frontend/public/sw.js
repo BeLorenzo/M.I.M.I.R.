@@ -1,4 +1,4 @@
-const CACHE_NAME = "mimir-shell-v5";
+const CACHE_NAME = "mimir-shell-v6";
 const DB_NAME = "mimir_offline_queue";
 const DB_VERSION = 1;
 const STORE_NAME = "pending_uploads";
@@ -6,9 +6,9 @@ const STORE_NAME = "pending_uploads";
 const SHELL_ASSETS = [
   "/",
   "/manifest.webmanifest",
-  "/icons/icon.svg",
-  "/icons/icon-192.png",
-  "/icons/icon-512.png",
+  "/icons/icon-v2.svg",
+  "/icons/icon-v2-192.png",
+  "/icons/icon-v2-512.png",
 ];
 
 function openQueueDb() {
@@ -148,8 +148,8 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(data.title, {
       body: data.body,
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      icon: "/icons/icon-v2-192.png",
+      badge: "/icons/icon-v2-192.png",
       tag: data.tag || "mimir-notification",
       data: { url: data.url || "/" },
     })

@@ -1,6 +1,7 @@
 .git
 .env
 data/
+secrets/
 frontend/node_modules
 frontend/dist
 backend/__pycache__

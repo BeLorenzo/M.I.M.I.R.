@@ -2,22 +2,29 @@
 
 Server MCP stdio leggero collegato alle REST API di M.I.M.I.R. per interrogare e aggiornare il tuo database personale direttamente da Antigravity (costo \$0 di `GEMINI_API_KEY`).
 
-## Setup ambiente isolato (Windows / Locale)
+## Setup ambiente isolato (Windows / Linux / macOS)
 
 ```powershell
-python -m venv d:\mimir\mcp_server\.venv
-d:\mimir\mcp_server\.venv\Scripts\python.exe -m pip install -r d:\mimir\mcp_server\requirements.txt
+# Windows (PowerShell dalla root del repository)
+python -m venv .\mcp_server\.venv
+.\mcp_server\.venv\Scripts\python.exe -m pip install -r .\mcp_server\requirements.txt
 ```
 
-## Registrazione in Antigravity (`~/.gemini/config/mcp_config.json`)
+```bash
+# Linux / macOS (dalla root del repository)
+python3 -m venv ./mcp_server/.venv
+./mcp_server/.venv/bin/python -m pip install -r ./mcp_server/requirements.txt
+```
+
+## Registrazione client MCP (`~/.gemini/config/mcp_config.json`)
 
 ```json
 {
   "mcpServers": {
     "mimir": {
-      "command": "D:\\mimir\\mcp_server\\.venv\\Scripts\\python.exe",
+      "command": "<PATH_TO_MIMIR>/mcp_server/.venv/Scripts/python.exe",
       "args": [
-        "D:\\mimir\\mcp_server\\server.py"
+        "<PATH_TO_MIMIR>/mcp_server/server.py"
       ],
       "env": {
         "MIMIR_BASE_URL": "http://127.0.0.1:8000",
@@ -31,7 +38,7 @@ d:\mimir\mcp_server\.venv\Scripts\python.exe -m pip install -r d:\mimir\mcp_serv
 
 ### Passaggio al Raspberry Pi 4 (Tailscale)
 
-Quando sposti Mimir sul Raspberry Pi, ti basta cambiare `MIMIR_BASE_URL` (e l'eventuale nuova `MIMIR_PASSWORD`) dentro `C:\Users\loren\.gemini\config\mcp_config.json`:
+Quando sposti Mimir sul Raspberry Pi, ti basta cambiare `MIMIR_BASE_URL` (e l'eventuale nuova `MIMIR_PASSWORD`) dentro `~/.gemini/config/mcp_config.json` (su Windows `%USERPROFILE%\.gemini\config\mcp_config.json`):
 
 ```json
 "MIMIR_BASE_URL": "https://<tuo-pi>.<tua-tailnet>.ts.net"

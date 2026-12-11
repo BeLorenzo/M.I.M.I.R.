@@ -147,7 +147,7 @@ export function App() {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--mimir-bg)] px-6 text-center">
         <img
-          src="/icons/icon.svg"
+          src="/icons/icon-v2.svg"
           alt=""
           className="h-12 w-12 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-1.5 opacity-90"
         />
