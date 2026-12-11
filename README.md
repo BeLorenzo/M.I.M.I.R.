@@ -18,6 +18,7 @@ Named after Mímir, the guardian of the well of memory and counsel in Norse myth
 - [Setup and Production Deployment (Raspberry Pi 4)](#setup-and-production-deployment-raspberry-pi-4)
 - [Local Development and Testing](#local-development-and-testing)
 - [Security and Privacy](#security-and-privacy)
+- [License](#license)
 
 ---
 
@@ -464,3 +465,9 @@ docker compose exec -T api pytest -v
 - **Read-Only Secret Mounts**: `./secrets` is mounted as `/run/secrets:ro` inside containers.
 - **Argon2id + Signed HttpOnly Sessions**: Passwords are verified with Argon2id and authenticated via `AUTH_SECRET_KEY`-signed JWT cookies (`SameSite=Lax`, `HttpOnly`).
 - **Local-Only Host Binding**: Services never bind directly to public interfaces; remote phone and laptop access goes through your encrypted Tailscale tailnet.
+
+---
+
+## License
+
+This project is released under the **MIT License**. See [LICENSE](LICENSE) for the full text.
