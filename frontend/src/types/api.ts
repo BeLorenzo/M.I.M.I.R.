@@ -1,4 +1,4 @@
-export type ListGroup = "spesa" | "casa" | "lavoro" | "generale";
+export type ListGroup = "groceries" | "home" | "work" | "general";
 export type IdeaStatus = "active" | "parked" | "done" | "dropped";
 export type RecordingStatus =
   | "queued"
@@ -7,6 +7,52 @@ export type RecordingStatus =
   | "pending_review"
   | "completed"
   | "failed";
+
+export type LanguageCode = "en" | "it" | "es" | "fr" | "de" | "ja";
+export type ColorMode = "system" | "dark" | "light";
+export type PaletteId = "obsidian" | "nordic" | "forest" | "ember" | "mono";
+export type FontPresetId = "editorial" | "modern" | "geometric" | "mono" | "system";
+export type FontSizeId = "sm" | "md" | "lg" | "xl";
+export type TimeFormatMode = "auto" | "24h" | "12h";
+export type NavTabId =
+  | "home"
+  | "inbox"
+  | "agenda"
+  | "tasks"
+  | "ideas"
+  | "people"
+  | "diary"
+  | "settings"
+  | "personalize";
+export type StartTabId = Exclude<NavTabId, "personalize">;
+export type HideableTabId = Exclude<NavTabId, "home" | "personalize">;
+
+export interface AppearanceSettings {
+  mode: ColorMode;
+  palette: PaletteId;
+  custom_bg: string | null;
+  custom_accent: string | null;
+  font_preset: FontPresetId;
+  font_size: FontSizeId;
+  desktop_topbar: boolean;
+  mobile_dock: boolean;
+  dock_tabs: NavTabId[];
+  start_tab: StartTabId;
+  quick_rec: boolean;
+  time_format: TimeFormatMode;
+  hidden_tabs: HideableTabId[];
+}
+
+export interface PreferencesResponse {
+  language: LanguageCode;
+  appearance: AppearanceSettings;
+  supported_languages: LanguageCode[];
+}
+
+export interface PreferencesUpdate {
+  language?: LanguageCode;
+  appearance?: AppearanceSettings;
+}
 
 export interface HealthResponse {
   status: "ok" | "degraded";

@@ -27,6 +27,7 @@ from app.services.audio import is_archived_opus_path, transcode_to_opus
 from app.services.context_lookup import build_local_context, parse_uuid
 from app.services.gemini_client import GeminiProvider
 from app.services.google_calendar import sync_task_to_calendar
+from app.services.i18n import get_active_language
 from app.services.web_push import notify_recording_finished
 
 logger = logging.getLogger("mimir.pipeline")
@@ -330,6 +331,7 @@ async def process_recording(
             for p in people_rows
         ]
 
+        active_lang = await get_active_language(db)
         usage_steps: list[TokenUsageStep] = []
 
         # Step 1: Audio understanding
@@ -338,6 +340,7 @@ async def process_recording(
             mime_type=_guess_mime_type(audio_path),
             recorded_at_iso=recording.recorded_at.isoformat(),
             people_directory=people_directory,
+            language=active_lang,
         )
         usage_steps.append(step1_usage)
         recording.transcript = extraction.transcript
@@ -357,7 +360,9 @@ async def process_recording(
         local_context = await build_local_context(db, extraction, item_embeddings)
 
         # Step 2: Cross-check, alerts & routing
-        raw_decision, step2_usage = await provider.cross_check_and_route(extraction, local_context)
+        raw_decision, step2_usage = await provider.cross_check_and_route(
+            extraction, local_context, language=active_lang
+        )
         usage_steps.append(step2_usage)
         decision = enforce_routing_guardrails(raw_decision, valid_person_ids)
 
@@ -464,11 +469,13 @@ async def process_recording(
         await db.refresh(recording)
         for task in auto_committed_due_tasks:
             try:
-                await sync_task_to_calendar(db, task)
+                await sync_task_to_calendar(db, task, language=active_lang)
             except Exception as cal_exc:
                 logger.warning("Best-effort task calendar sync failed for %s: %s", task.id, cal_exc)
         try:
-            await notify_recording_finished(db, recording, staged_count, len(auto_refs))
+            await notify_recording_finished(
+                db, recording, staged_count, len(auto_refs), language=active_lang
+            )
         except Exception as push_exc:
             logger.warning("Best-effort recording Web Push failed for %s: %s", recording.id, push_exc)
         return recording
@@ -482,7 +489,8 @@ async def process_recording(
             failed_rec.error_message = str(exc)[:1000]
             await db.commit()
             try:
-                await notify_recording_finished(db, failed_rec, 0, 0)
+                fail_lang = await get_active_language(db)
+                await notify_recording_finished(db, failed_rec, 0, 0, language=fail_lang)
             except Exception as push_exc:
                 logger.warning("Best-effort failure Web Push failed for %s: %s", failed_rec.id, push_exc)
         raise

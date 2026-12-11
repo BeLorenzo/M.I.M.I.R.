@@ -1,11 +1,42 @@
 <!doctype html>
-<html lang="it">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark light" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var lang = localStorage.getItem("mimir_lang");
+          if (lang && /^(en|it|es|fr|de|ja)$/.test(lang)) {
+            root.lang = lang;
+          }
+          var raw = localStorage.getItem("mimir_appearance");
+          if (raw) {
+            var a = JSON.parse(raw);
+            if (a && typeof a === "object") {
+              if (a.mode === "dark" || a.mode === "light") {
+                var meta = document.querySelector('meta[name="color-scheme"]');
+                if (meta) meta.content = a.mode;
+                root.dataset.mode = a.mode;
+              } else {
+                root.dataset.mode = "system";
+              }
+              if (a.palette) root.dataset.palette = a.palette;
+              if (a.font_preset) root.dataset.font = a.font_preset;
+              if (a.font_size) root.dataset.fontSize = a.font_size;
+              root.dataset.mobileDock =
+                a.mobile_dock === true || (a.mobile_dock === undefined && a.layout_preset === "dock")
+                  ? "true"
+                  : "false";
+            }
+          }
+        } catch (e) {}
+      })();
+    </script>
     <meta name="theme-color" content="#09090b" />
-    <meta name="description" content="M.I.M.I.R. — Assistente Vocale & Personal CRM Self-Hosted" />
+    <meta name="description" content="M.I.M.I.R. — Self-Hosted Voice Assistant &amp; Personal CRM" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/svg+xml" href="/icons/icon-v2.svg" />
     <link rel="apple-touch-icon" href="/icons/icon-v2-192.png" />

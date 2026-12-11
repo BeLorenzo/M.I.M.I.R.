@@ -12,7 +12,7 @@ async def test_dashboard_usage_and_global_search(auth_client: AsyncClient) -> No
 
     t_resp = await auth_client.post(
         "/api/tasks",
-        json={"title": "Prenotare tavolo da Elena", "list_group": "generale"},
+        json={"title": "Prenotare tavolo da Elena", "list_group": "general"},
     )
     assert t_resp.status_code == 201
 

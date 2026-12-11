@@ -295,7 +295,7 @@ async def test_task_due_at_lifecycle_and_undo(
     # 1. Task without due_at is NOT pushed
     no_due_resp = await auth_client.post(
         "/api/tasks",
-        json={"title": "Compra il latte", "list_group": "spesa"},
+        json={"title": "Compra il latte", "list_group": "groceries"},
     )
     assert no_due_resp.status_code == 201
     assert len(fake_calendar.events) == 0
@@ -306,7 +306,7 @@ async def test_task_due_at_lifecycle_and_undo(
         "/api/tasks",
         json={
             "title": "Invia fattura",
-            "list_group": "lavoro",
+            "list_group": "work",
             "due_at": due_at.isoformat(),
             "notes": "Controlla IVA",
         },
@@ -316,7 +316,7 @@ async def test_task_due_at_lifecycle_and_undo(
 
     assert len(fake_calendar.events) == 1
     ext_id, remote_task = next(iter(fake_calendar.events.items()))
-    assert remote_task["summary"] == "[Lavoro] Invia fattura"
+    assert remote_task["summary"] == "[Work] Invia fattura"
     assert remote_task["transparency"] == "transparent"
     assert remote_task["start"] == {"date": "2026-12-12"}
     assert remote_task["end"] == {"date": "2026-12-13"}
@@ -329,9 +329,9 @@ async def test_task_due_at_lifecycle_and_undo(
         json={"title": "Invia fattura urgente", "due_at": new_due.isoformat()},
     )
     assert upd_resp.status_code == 200
-    assert fake_calendar.events[ext_id]["summary"] == "[Lavoro] Invia fattura urgente"
+    assert fake_calendar.events[ext_id]["summary"] == "[Work] Invia fattura urgente"
     assert fake_calendar.events[ext_id]["start"] == {"date": "2026-12-14"}
-    assert "Scadenza: 11:00" in fake_calendar.events[ext_id]["description"]
+    assert "Due: 11:00" in fake_calendar.events[ext_id]["description"]
 
     # 4. Complete task -> deleted from Google Calendar & ExternalSync row removed
     comp_resp = await auth_client.patch(f"/api/tasks/{task_id}", json={"is_completed": True})
@@ -360,7 +360,7 @@ async def test_task_due_at_lifecycle_and_undo(
         await db.flush()
         auto_task = Task(
             title="Prenota revisione auto",
-            list_group="generale",
+            list_group="general",
             due_at=datetime(2026, 12, 18, 22, 59, tzinfo=UTC),
             source_recording_id=rec.id,
         )
@@ -425,7 +425,7 @@ async def test_sliding_window_pull_conflict_detection_and_purge(
         "/api/tasks",
         json={
             "title": "Task da non re-importare",
-            "list_group": "lavoro",
+            "list_group": "work",
             "due_at": (now + timedelta(days=14)).isoformat(),
         },
     )

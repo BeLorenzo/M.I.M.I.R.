@@ -30,7 +30,7 @@ class Record(Base):
         Index(
             "idx_records_fts",
             text(
-                "to_tsvector('italian', coalesce(title, '') || ' ' || coalesce(summary, ''))"
+                "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, ''))"
             ),
             postgresql_using="gin",
         ),

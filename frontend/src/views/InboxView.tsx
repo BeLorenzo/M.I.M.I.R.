@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Check, CheckCheck, Info, ShieldAlert, X } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
+import { useI18n } from "../i18n/I18nContext";
 import { api } from "../lib/api";
 import {
   fromDateInputValue,
@@ -10,14 +11,6 @@ import {
   toDatetimeLocalValue,
 } from "../lib/format";
 import type { Person, ProposalAlert, StagingProposal } from "../types/api";
-
-const TABLE_LABELS: Record<StagingProposal["target_table"], string> = {
-  people: "Persona",
-  events: "Evento Calendar",
-  tasks: "Task",
-  ideas: "Idea",
-  records: "Record",
-};
 
 function alertStyle(severity: ProposalAlert["severity"]) {
   if (severity === "critical") {
@@ -38,6 +31,15 @@ function alertStyle(severity: ProposalAlert["severity"]) {
   };
 }
 
+function normalizeListGroupClient(raw: unknown): string {
+  const str = String(raw ?? "general").trim().toLowerCase();
+  if (str === "spesa") return "groceries";
+  if (str === "casa") return "home";
+  if (str === "lavoro") return "work";
+  if (str === "generale") return "general";
+  return str || "general";
+}
+
 interface ProposalCardProps {
   proposal: StagingProposal;
   people: Person[];
@@ -47,6 +49,16 @@ interface ProposalCardProps {
 }
 
 function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalCardProps) {
+  const {
+    t,
+    listGroupLabel,
+    recordKindLabel,
+    alertTypeLabel,
+    personRoleLabel,
+    stagingTableLabel,
+    stagingActionLabel,
+  } = useI18n();
+
   const [draft, setDraft] = useState<Record<string, unknown>>(() => ({
     ...proposal.proposed_data,
   }));
@@ -85,10 +97,18 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
       }
     }
     if (proposal.target_table === "events") {
-      if (typeof overrides.start_at === "string" && !overrides.start_at.includes("Z") && !overrides.start_at.includes("+")) {
+      if (
+        typeof overrides.start_at === "string" &&
+        !overrides.start_at.includes("Z") &&
+        !overrides.start_at.includes("+")
+      ) {
         overrides.start_at = fromDatetimeLocalValue(overrides.start_at);
       }
-      if (typeof overrides.end_at === "string" && !overrides.end_at.includes("Z") && !overrides.end_at.includes("+")) {
+      if (
+        typeof overrides.end_at === "string" &&
+        !overrides.end_at.includes("Z") &&
+        !overrides.end_at.includes("+")
+      ) {
         overrides.end_at = fromDatetimeLocalValue(overrides.end_at);
       }
     }
@@ -100,13 +120,13 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="font-tabular text-xs font-semibold uppercase tracking-wider text-[var(--mimir-accent)]">
-            {TABLE_LABELS[proposal.target_table]}
+            {stagingTableLabel(proposal.target_table)}
           </span>
           <span className="text-[var(--mimir-border)]" aria-hidden="true">
             ·
           </span>
           <span className="font-tabular text-xs uppercase tracking-wider text-[var(--mimir-muted)]">
-            {proposal.action}
+            {stagingActionLabel(proposal.action)}
           </span>
         </div>
       </div>
@@ -124,7 +144,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 <Icon className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
                   <span className="font-tabular mr-2 text-xs font-bold uppercase tracking-wider">
-                    {al.type}:
+                    {alertTypeLabel(al.type)}:
                   </span>
                   <span className="text-[var(--mimir-text)]">{al.message}</span>
                 </div>
@@ -138,8 +158,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
       {proposal.target_table === "people" ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor={`name-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Nome visualizzato
+            <label
+              htmlFor={`name-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_displayName")}
             </label>
             <input
               id={`name-${proposal.id}`}
@@ -150,8 +173,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`rel-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Relazione
+            <label
+              htmlFor={`rel-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_relation")}
             </label>
             <input
               id={`rel-${proposal.id}`}
@@ -162,13 +188,16 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`aliases-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Alias (separati da virgola)
+            <label
+              htmlFor={`aliases-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_aliasesComma")}
             </label>
             <input
               id={`aliases-${proposal.id}`}
               type="text"
-              placeholder="es. Mamma, Mia madre"
+              placeholder={t("inbox_aliasesPlaceholder")}
               value={aliasesText}
               onChange={(e) => {
                 setAliasesText(e.target.value);
@@ -178,29 +207,39 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`sent-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Sentiment (-2 .. +2)
+            <label
+              htmlFor={`sent-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_sentimentRange")}
             </label>
             <select
               id={`sent-${proposal.id}`}
-              value={draft.sentiment === null || draft.sentiment === undefined ? "" : String(draft.sentiment)}
+              value={
+                draft.sentiment === null || draft.sentiment === undefined
+                  ? ""
+                  : String(draft.sentiment)
+              }
               onChange={(e) =>
                 updateDraft("sentiment", e.target.value === "" ? null : Number(e.target.value))
               }
               className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             >
-              <option value="">Non impostato</option>
-              <option value="-2">-2 (Sul cazzo)</option>
-              <option value="-1">-1 (Freddo)</option>
-              <option value="0">0 (Neutro)</option>
-              <option value="1">+1 (Positivo)</option>
-              <option value="2">+2 (Top)</option>
+              <option value="">{t("inbox_sentimentUnset")}</option>
+              <option value="-2">{t("people_sentimentMinus2")}</option>
+              <option value="-1">{t("people_sentimentMinus1")}</option>
+              <option value="0">{t("people_sentiment0")}</option>
+              <option value="1">{t("people_sentimentPlus1")}</option>
+              <option value="2">{t("people_sentimentPlus2")}</option>
             </select>
           </div>
           {proposal.action !== "create" && people.length > 0 ? (
             <div className="sm:col-span-2">
-              <label htmlFor={`target-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-                Persona destinazione (Merge / Aggiorna)
+              <label
+                htmlFor={`target-${proposal.id}`}
+                className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+              >
+                {t("inbox_targetPerson")}
               </label>
               <select
                 id={`target-${proposal.id}`}
@@ -208,7 +247,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 onChange={(e) => updateDraft("target_person_id", e.target.value || null)}
                 className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
               >
-                <option value="">Seleziona persona...</option>
+                <option value="">{t("inbox_selectPerson")}</option>
                 {people.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.display_name} {p.relation ? `(${p.relation})` : ""}
@@ -218,8 +257,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             </div>
           ) : null}
           <div className="sm:col-span-2">
-            <label htmlFor={`pnotes-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Note
+            <label
+              htmlFor={`pnotes-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_notes")}
             </label>
             <textarea
               id={`pnotes-${proposal.id}`}
@@ -235,8 +277,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
       {proposal.target_table === "events" ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label htmlFor={`ev-title-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Titolo evento
+            <label
+              htmlFor={`ev-title-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_eventTitle")}
             </label>
             <input
               id={`ev-title-${proposal.id}`}
@@ -247,8 +292,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`ev-start-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Inizio
+            <label
+              htmlFor={`ev-start-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_startAt")}
             </label>
             <input
               id={`ev-start-${proposal.id}`}
@@ -263,8 +311,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`ev-end-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Fine
+            <label
+              htmlFor={`ev-end-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_endAt")}
             </label>
             <input
               id={`ev-end-${proposal.id}`}
@@ -279,8 +330,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`ev-loc-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Luogo
+            <label
+              htmlFor={`ev-loc-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_location")}
             </label>
             <input
               id={`ev-loc-${proposal.id}`}
@@ -291,8 +345,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`ev-desc-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Descrizione
+            <label
+              htmlFor={`ev-desc-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_description")}
             </label>
             <input
               id={`ev-desc-${proposal.id}`}
@@ -308,8 +365,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
       {proposal.target_table === "tasks" ? (
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label htmlFor={`t-title-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Titolo task
+            <label
+              htmlFor={`t-title-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_taskTitle")}
             </label>
             <input
               id={`t-title-${proposal.id}`}
@@ -320,24 +380,30 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`t-grp-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Lista
+            <label
+              htmlFor={`t-grp-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_list")}
             </label>
             <select
               id={`t-grp-${proposal.id}`}
-              value={String(draft.list_group ?? "generale")}
+              value={normalizeListGroupClient(draft.list_group)}
               onChange={(e) => updateDraft("list_group", e.target.value)}
               className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             >
-              <option value="spesa">spesa</option>
-              <option value="casa">casa</option>
-              <option value="lavoro">lavoro</option>
-              <option value="generale">generale</option>
+              <option value="groceries">{listGroupLabel("groceries")}</option>
+              <option value="home">{listGroupLabel("home")}</option>
+              <option value="work">{listGroupLabel("work")}</option>
+              <option value="general">{listGroupLabel("general")}</option>
             </select>
           </div>
           <div>
-            <label htmlFor={`t-person-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Persona collegata
+            <label
+              htmlFor={`t-person-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_linkedPerson")}
             </label>
             <select
               id={`t-person-${proposal.id}`}
@@ -345,7 +411,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               onChange={(e) => updateDraft("person_id", e.target.value || null)}
               className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             >
-              <option value="">Nessuna</option>
+              <option value="">{t("common_none")}</option>
               {people.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.display_name}
@@ -354,8 +420,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             </select>
           </div>
           <div>
-            <label htmlFor={`t-due-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Scadenza (entro il)
+            <label
+              htmlFor={`t-due-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_dueBy")}
             </label>
             <input
               id={`t-due-${proposal.id}`}
@@ -370,8 +439,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`t-notes-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Note
+            <label
+              htmlFor={`t-notes-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_notes")}
             </label>
             <input
               id={`t-notes-${proposal.id}`}
@@ -387,8 +459,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
       {proposal.target_table === "ideas" ? (
         <div className="space-y-3">
           <div>
-            <label htmlFor={`i-title-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Titolo idea
+            <label
+              htmlFor={`i-title-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_ideaTitle")}
             </label>
             <input
               id={`i-title-${proposal.id}`}
@@ -399,8 +474,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             />
           </div>
           <div>
-            <label htmlFor={`i-crit-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Valutazione critica AI
+            <label
+              htmlFor={`i-crit-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_aiCritique")}
             </label>
             <textarea
               id={`i-crit-${proposal.id}`}
@@ -417,8 +495,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
         <div className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor={`r-kind-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-                Tipo record
+              <label
+                htmlFor={`r-kind-${proposal.id}`}
+                className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+              >
+                {t("inbox_recordType")}
               </label>
               <select
                 id={`r-kind-${proposal.id}`}
@@ -426,17 +507,20 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 onChange={(e) => updateDraft("kind", e.target.value)}
                 className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
               >
-                <option value="gift_given">gift_given</option>
-                <option value="gift_idea">gift_idea</option>
-                <option value="rant">rant (Sfogo)</option>
-                <option value="fact">fact</option>
-                <option value="preference">preference</option>
-                <option value="note">note</option>
+                <option value="gift_given">{recordKindLabel("gift_given")}</option>
+                <option value="gift_idea">{recordKindLabel("gift_idea")}</option>
+                <option value="rant">{recordKindLabel("rant")}</option>
+                <option value="fact">{recordKindLabel("fact")}</option>
+                <option value="preference">{recordKindLabel("preference")}</option>
+                <option value="note">{recordKindLabel("note")}</option>
               </select>
             </div>
             <div>
-              <label htmlFor={`r-title-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-                Titolo
+              <label
+                htmlFor={`r-title-${proposal.id}`}
+                className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+              >
+                {t("inbox_titleLabel")}
               </label>
               <input
                 id={`r-title-${proposal.id}`}
@@ -448,8 +532,11 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             </div>
           </div>
           <div>
-            <label htmlFor={`r-sum-${proposal.id}`} className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]">
-              Verbale / Riassunto
+            <label
+              htmlFor={`r-sum-${proposal.id}`}
+              className="mb-1 block text-xs font-semibold text-[var(--mimir-muted)]"
+            >
+              {t("inbox_summaryDetails")}
             </label>
             <textarea
               id={`r-sum-${proposal.id}`}
@@ -461,9 +548,12 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
           </div>
           {Array.isArray(draft.people) && draft.people.length > 0 ? (
             <p className="text-xs text-[var(--mimir-muted)]">
-              Persone:{" "}
+              {t("inbox_peopleLabel")}:{" "}
               {(draft.people as Array<{ person_name?: string; person_id?: string; role?: string }>)
-                .map((p) => `${p.person_name || p.person_id || "Sconosciuto"} (${p.role || "subject"})`)
+                .map(
+                  (p) =>
+                    `${p.person_name || p.person_id || t("common_unknown")} (${personRoleLabel(p.role || "subject")})`
+                )
                 .join(", ")}
             </p>
           ) : null}
@@ -478,7 +568,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
           className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold text-[var(--mimir-danger)] transition hover:bg-[var(--mimir-danger-soft)] disabled:opacity-50"
         >
           <X className="h-4 w-4" />
-          <span>Scarta</span>
+          <span>{t("inbox_reject")}</span>
         </button>
         <button
           type="button"
@@ -487,7 +577,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
           className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
         >
           <Check className="h-4 w-4" />
-          <span>{dirty ? "Salva & Approva" : "Approva"}</span>
+          <span>{dirty ? t("inbox_saveAndApprove") : t("inbox_approve")}</span>
         </button>
       </div>
     </article>
@@ -495,6 +585,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
 }
 
 export function InboxView() {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [confirmApproveAllOpen, setConfirmApproveAllOpen] = useState(false);
 
@@ -546,15 +637,13 @@ export function InboxView() {
     approveMutation.isPending || rejectMutation.isPending || approveAllMutation.isPending;
 
   return (
-    <div className="space-y-5 pb-28 md:pb-6">
+    <div className="space-y-5 pb-32 md:pb-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl tracking-tight text-[var(--mimir-text)] sm:text-3xl">
-            Inbox Conferme &amp; Alert
+            {t("inbox_title")}
           </h1>
-          <p className="text-sm text-[var(--mimir-muted)]">
-            Eventi Calendar, persone nuove/ambigue ed elementi con alert attendono il tuo OK.
-          </p>
+          <p className="text-sm text-[var(--mimir-muted)]">{t("inbox_subtitle")}</p>
         </div>
 
         {proposals.length > 0 ? (
@@ -573,7 +662,7 @@ export function InboxView() {
             >
               <CheckCheck className="h-4 w-4" />
               <span>
-                Approva tutto (<span className="font-tabular">{proposals.length}</span>)
+                {t("inbox_approveAll")} (<span className="font-tabular">{proposals.length}</span>)
               </span>
             </button>
           </div>
@@ -582,11 +671,11 @@ export function InboxView() {
 
       {stagingQuery.isLoading ? (
         <div className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-6 text-sm text-[var(--mimir-muted)]">
-          Caricamento Inbox...
+          {t("inbox_loading")}
         </div>
       ) : proposals.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-10 text-center text-sm text-[var(--mimir-muted)]">
-          Inbox vuota! Nessuna proposta o alert in attesa di conferma.
+          {t("inbox_empty")}
         </div>
       ) : (
         <div className="space-y-4">
@@ -606,12 +695,9 @@ export function InboxView() {
       <ModalDialog
         open={confirmApproveAllOpen}
         onClose={() => setConfirmApproveAllOpen(false)}
-        title="Confermi Approva tutto?"
+        title={t("inbox_confirmApproveAllTitle")}
       >
-        <p className="text-sm text-[var(--mimir-muted)]">
-          Alcune proposte in Inbox hanno degli <strong>alert attivi</strong> (possibili regali duplicati,
-          conflitti calendario o omonimi). Vuoi approvarle comunque tutte insieme?
-        </p>
+        <p className="text-sm text-[var(--mimir-muted)]">{t("inbox_confirmApproveAllBody")}</p>
         <div className="mt-5 flex justify-end gap-2.5">
           <button
             type="button"
@@ -619,7 +705,7 @@ export function InboxView() {
             onClick={() => setConfirmApproveAllOpen(false)}
             className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold text-[var(--mimir-text)] transition hover:bg-[var(--mimir-surface-2)]"
           >
-            Annulla
+            {t("common_cancel")}
           </button>
           <button
             type="button"
@@ -627,7 +713,7 @@ export function InboxView() {
             disabled={approveAllMutation.isPending}
             className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
           >
-            Approva comunque tutto
+            {t("inbox_approveAllAnyway")}
           </button>
         </div>
       </ModalDialog>

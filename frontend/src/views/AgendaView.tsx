@@ -10,9 +10,9 @@ import {
   User,
 } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
+import { useI18n } from "../i18n/I18nContext";
 import { api } from "../lib/api";
 import {
-  formatAgendaDayGroup,
   formatDateTime,
   formatTime,
   fromDatetimeLocalValue,
@@ -25,6 +25,7 @@ interface AgendaViewProps {
 }
 
 export function AgendaView({ onOpenPerson }: AgendaViewProps) {
+  const { locale, t, formatAgendaDayGroupLocalized } = useI18n();
   const queryClient = useQueryClient();
   const [showPast, setShowPast] = useState(false);
 
@@ -140,7 +141,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
     : allEvents.filter((ev) => new Date(ev.end_at).getTime() >= nowMs);
   const calStatus = calendarStatusQuery.data;
 
-  // Group chronologically by Rome calendar day
+  // Group chronologically by local calendar day
   const groupedDays: Array<{
     key: string;
     heading: string;
@@ -151,7 +152,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
   const daysByKey = new Map<string, (typeof groupedDays)[number]>();
 
   for (const ev of visibleEvents) {
-    const group = formatAgendaDayGroup(ev.start_at);
+    const group = formatAgendaDayGroupLocalized(ev.start_at);
     let bucket = daysByKey.get(group.key);
     if (!bucket) {
       bucket = { ...group, events: [] };
@@ -167,7 +168,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
       return (
         <span className="inline-flex items-center gap-1.5 text-xs text-[var(--mimir-muted)]">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--mimir-success)]" />
-          <span>Sync OK</span>
+          <span>{t("common_syncOk")}</span>
         </span>
       );
     }
@@ -175,7 +176,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
       return (
         <span className="inline-flex items-center gap-1.5 text-xs text-[var(--mimir-warning)]">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--mimir-warning)]" />
-          <span>In attesa</span>
+          <span>{t("common_pending")}</span>
         </span>
       );
     }
@@ -183,7 +184,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
       return (
         <span className="inline-flex items-center gap-1.5 text-xs text-[var(--mimir-danger)]">
           <span className="h-1.5 w-1.5 rounded-full bg-[var(--mimir-danger)]" />
-          <span>Errore sync</span>
+          <span>{t("common_syncError")}</span>
         </span>
       );
     }
@@ -193,11 +194,13 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
   const hasCalendarError = Boolean(calStatus?.last_error || (calStatus?.error_count ?? 0) > 0);
 
   return (
-    <div className="space-y-6 pb-28 md:pb-6">
+    <div className="space-y-6 pb-32 md:pb-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-2.5">
           <Calendar className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">Agenda</h1>
+          <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
+            {t("agenda_title")}
+          </h1>
         </div>
 
         {/* Thumb-First Dock on mobile; inline toolbar on md+ */}
@@ -211,7 +214,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                   onChange={(e) => setShowPast(e.target.checked)}
                   className="h-4 w-4 rounded"
                 />
-                <span>Passati ({pastCount})</span>
+                <span>{t("agenda_showPastCount", { count: pastCount })}</span>
               </label>
             ) : null}
 
@@ -220,7 +223,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                 type="button"
                 onClick={() => syncMutation.mutate()}
                 disabled={syncMutation.isPending}
-                aria-label="Sincronizza ora"
+                aria-label={t("agenda_syncNowAria")}
                 className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-3 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] disabled:opacity-50"
               >
                 <RefreshCw
@@ -230,10 +233,11 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                 />
                 <span>
                   {syncMutation.isPending ? (
-                    "Sincronizzo..."
+                    t("agenda_syncing")
                   ) : (
                     <>
-                      Sincronizza<span className="hidden sm:inline"> ora</span>
+                      {t("agenda_syncNow")}
+                      <span className="hidden sm:inline"> {t("agenda_syncNowSuffix")}</span>
                     </>
                   )}
                 </span>
@@ -246,7 +250,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
               className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:flex-none"
             >
               <Plus className="h-4 w-4" />
-              <span>Nuovo evento</span>
+              <span>{t("agenda_newEvent")}</span>
             </button>
           </div>
         </div>
@@ -268,22 +272,24 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
               />
               <span>
                 {calStatus.configured
-                  ? `Google Calendar · ${calStatus.calendar_id ?? "Attivo"}`
-                  : "Google Calendar non configurato"}
+                  ? t("agenda_gcalConfigured", {
+                      id: calStatus.calendar_id ?? t("agenda_gcalActiveFallback"),
+                    })
+                  : t("agenda_gcalNotConfigured")}
               </span>
             </span>
 
             <span className="font-tabular text-[var(--mimir-muted)]">
               {calStatus.configured
                 ? calStatus.last_pull_at
-                  ? `Ultimo pull: ${formatDateTime(calStatus.last_pull_at)}`
-                  : "Nessun pull ancora eseguito"
+                  ? t("agenda_lastPull", { date: formatDateTime(calStatus.last_pull_at, locale) })
+                  : t("agenda_noPullYet")
                 : calStatus.reason}
             </span>
 
             {calStatus.pending_count > 0 ? (
               <span className="font-tabular font-medium text-[var(--mimir-warning)]">
-                {calStatus.pending_count} in coda push
+                {t("agenda_pendingPushCount", { count: calStatus.pending_count })}
               </span>
             ) : null}
           </div>
@@ -297,7 +303,9 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
             ) : null}
             {syncMutation.isError ? (
               <span className="text-[var(--mimir-danger)]">
-                {syncMutation.error instanceof Error ? syncMutation.error.message : "Errore sync"}
+                {syncMutation.error instanceof Error
+                  ? syncMutation.error.message
+                  : t("common_syncError")}
               </span>
             ) : null}
           </div>
@@ -306,12 +314,10 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
 
       {/* Editorial Timeline */}
       {eventsQuery.isLoading ? (
-        <p className="text-sm text-[var(--mimir-muted)]">Caricamento eventi...</p>
+        <p className="text-sm text-[var(--mimir-muted)]">{t("agenda_loading")}</p>
       ) : visibleEvents.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-8 text-center text-sm text-[var(--mimir-muted)]">
-          {pastCount > 0
-            ? `Nessun evento in programma (${pastCount} passati nascosti).`
-            : "Nessun evento in agenda."}
+          {pastCount > 0 ? t("agenda_emptyWithPast", { count: pastCount }) : t("agenda_emptyNone")}
         </div>
       ) : (
         <div className="space-y-8">
@@ -330,7 +336,8 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                   {day.heading}
                 </h2>
                 <span className="font-tabular text-xs text-[var(--mimir-muted)]">
-                  {day.events.length} {day.events.length === 1 ? "evento" : "eventi"}
+                  {day.events.length}{" "}
+                  {day.events.length === 1 ? t("agenda_eventSingular") : t("agenda_eventPlural")}
                 </span>
               </div>
 
@@ -338,10 +345,11 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                 {day.events.map((ev) => {
                   const isPast = new Date(ev.end_at).getTime() < nowMs;
                   const sameDay =
-                    formatAgendaDayGroup(ev.start_at).key === formatAgendaDayGroup(ev.end_at).key;
+                    formatAgendaDayGroupLocalized(ev.start_at).key ===
+                    formatAgendaDayGroupLocalized(ev.end_at).key;
                   const timeRange = sameDay
-                    ? `${formatTime(ev.start_at)} – ${formatTime(ev.end_at)}`
-                    : `${formatDateTime(ev.start_at)} – ${formatDateTime(ev.end_at)}`;
+                    ? `${formatTime(ev.start_at, locale)} – ${formatTime(ev.end_at, locale)}`
+                    : `${formatDateTime(ev.start_at, locale)} – ${formatDateTime(ev.end_at, locale)}`;
 
                   return (
                     <article
@@ -364,11 +372,15 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                               {timeRange}
                             </span>
                             <span className="text-xs text-[var(--mimir-muted)]">
-                              {ev.source === "google_calendar" ? "Google Calendar" : "App"}
+                              {ev.source === "google_calendar"
+                                ? t("agenda_sourceGcal")
+                                : t("agenda_sourceApp")}
                             </span>
                             {renderSyncIndicator(ev.sync_status)}
                             {isPast ? (
-                              <span className="text-xs text-[var(--mimir-muted)]">· Passato</span>
+                              <span className="text-xs text-[var(--mimir-muted)]">
+                                · {t("common_past")}
+                              </span>
                             ) : null}
                           </div>
 
@@ -401,7 +413,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                                     className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] hover:text-[var(--mimir-accent)]"
                                   >
                                     <User className="h-3 w-3 text-[var(--mimir-accent)]" />
-                                    <span>{person ? person.display_name : "Persona"}</span>
+                                    <span>{person ? person.display_name : t("common_person")}</span>
                                   </button>
                                 );
                               })}
@@ -413,7 +425,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                           <button
                             type="button"
                             onClick={() => openEditEvent(ev)}
-                            aria-label={`Modifica ${ev.title}`}
+                            aria-label={t("common_editItemAria", { title: ev.title })}
                             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
                           >
                             <Edit3 className="h-4 w-4" />
@@ -421,7 +433,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                           <button
                             type="button"
                             onClick={() => deleteEventMutation.mutate(ev.id)}
-                            aria-label={`Elimina ${ev.title}`}
+                            aria-label={t("common_deleteItemAria", { title: ev.title })}
                             className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:text-[var(--mimir-danger)]"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -441,12 +453,12 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
       <ModalDialog
         open={eventModalOpen}
         onClose={() => setEventModalOpen(false)}
-        title={editingEvent ? "Modifica Evento" : "Nuovo Evento"}
+        title={editingEvent ? t("agenda_editEvent") : t("agenda_newEvent")}
       >
         <form onSubmit={submitEvent} className="space-y-4">
           <div>
             <label htmlFor="ev-modal-title" className="mb-1 block text-sm font-medium">
-              Titolo
+              {t("inbox_titleLabel")}
             </label>
             <input
               id="ev-modal-title"
@@ -461,7 +473,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="ev-modal-start" className="mb-1 block text-sm font-medium">
-                Inizio
+                {t("inbox_startAt")}
               </label>
               <input
                 id="ev-modal-start"
@@ -474,7 +486,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
             </div>
             <div>
               <label htmlFor="ev-modal-end" className="mb-1 block text-sm font-medium">
-                Fine
+                {t("inbox_endAt")}
               </label>
               <input
                 id="ev-modal-end"
@@ -488,7 +500,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
           </div>
           <div>
             <label htmlFor="ev-modal-loc" className="mb-1 block text-sm font-medium">
-              Luogo
+              {t("inbox_location")}
             </label>
             <input
               id="ev-modal-loc"
@@ -500,7 +512,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
           </div>
           {allPeople.length > 0 ? (
             <div>
-              <span className="mb-1.5 block text-sm font-medium">Persone collegate</span>
+              <span className="mb-1.5 block text-sm font-medium">{t("agenda_linkedPeople")}</span>
               <div className="flex flex-wrap gap-1.5">
                 {allPeople.map((person) => {
                   const selected = evPersonIds.includes(person.id);
@@ -525,7 +537,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
           ) : null}
           <div>
             <label htmlFor="ev-modal-desc" className="mb-1 block text-sm font-medium">
-              Descrizione
+              {t("inbox_description")}
             </label>
             <textarea
               id="ev-modal-desc"
@@ -541,14 +553,14 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
               onClick={() => setEventModalOpen(false)}
               className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold hover:bg-[var(--mimir-surface-2)]"
             >
-              Annulla
+              {t("common_cancel")}
             </button>
             <button
               type="submit"
               disabled={saveEventMutation.isPending}
               className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
             >
-              Salva
+              {t("common_save")}
             </button>
           </div>
         </form>

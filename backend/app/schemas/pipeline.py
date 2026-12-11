@@ -1,10 +1,12 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from app.services.i18n import normalize_list_group
 
 RecordKind = Literal["gift_given", "gift_idea", "rant", "fact", "preference", "note"]
-ListGroup = Literal["spesa", "casa", "lavoro", "generale"]
+ListGroup = Literal["groceries", "home", "work", "general"]
 AlertSeverity = Literal["info", "warning", "critical"]
 AlertType = Literal[
     "duplicate_gift",
@@ -61,10 +63,15 @@ class ExtractedTask(BaseModel):
     temp_id: str
     title: str
     notes: str | None = None
-    list_group: ListGroup = "generale"
+    list_group: ListGroup = "general"
     due_at: datetime | None = None
     priority: int = Field(default=0, ge=0, le=2)
     mentioned_person: str | None = None
+
+    @field_validator("list_group", mode="before")
+    @classmethod
+    def _normalize_list_group(cls, value: Any) -> Any:
+        return normalize_list_group(value)
 
 
 class ExtractedIdea(BaseModel):
@@ -144,12 +151,17 @@ class TaskRoutingDecision(BaseModel):
     routing: Literal["auto_commit", "needs_review"] = "auto_commit"
     title: str
     notes: str | None = None
-    list_group: ListGroup = "generale"
+    list_group: ListGroup = "general"
     due_at: datetime | None = None
     priority: int = Field(default=0, ge=0, le=2)
     person_id: str | None = None
     person_name: str | None = None
     alerts: list[ProposalAlert] = Field(default_factory=list)
+
+    @field_validator("list_group", mode="before")
+    @classmethod
+    def _normalize_list_group(cls, value: Any) -> Any:
+        return normalize_list_group(value)
 
 
 class IdeaRoutingDecision(BaseModel):

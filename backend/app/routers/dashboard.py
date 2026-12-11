@@ -219,8 +219,8 @@ async def global_search(
     ).scalars().all()
 
     ideas_fts = text(
-        "to_tsvector('italian', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(details, '')) "
-        "@@ websearch_to_tsquery('italian', :q)"
+        "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(details, '')) "
+        "@@ websearch_to_tsquery('simple', :q)"
     ).bindparams(q=query_text)
     ideas_rows = (
         await db.execute(
@@ -240,8 +240,8 @@ async def global_search(
     ).scalars().all()
 
     records_fts = text(
-        "to_tsvector('italian', coalesce(title, '') || ' ' || coalesce(summary, '')) "
-        "@@ websearch_to_tsquery('italian', :q)"
+        "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, '')) "
+        "@@ websearch_to_tsquery('simple', :q)"
     ).bindparams(q=query_text)
     records_rows = (
         await db.execute(

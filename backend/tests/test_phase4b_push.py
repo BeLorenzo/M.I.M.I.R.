@@ -128,7 +128,7 @@ async def test_notifications_status_subscribe_test_unsubscribe_and_410(
     assert test_resp.json() == {"sent": 1, "failed": 1}
     assert len(fake_push.sent) == 1
     assert fake_push.sent[0]["endpoint"] == "https://push.example/device-1"
-    assert fake_push.sent[0]["payload"]["title"] == "M.I.M.I.R. — Test Notifica"
+    assert fake_push.sent[0]["payload"]["title"] == "M.I.M.I.R. — Test Notification"
 
     async with test_session_maker() as db:
         rows = (await db.execute(select(PushSubscription))).scalars().all()
@@ -184,19 +184,19 @@ async def test_dispatch_due_reminders_and_deduplication(
         # Daily EOD task (23:59 local) should wait until reminder_task_hour_local (09:00)
         task_eod = Task(
             title="Pagare bolletta",
-            list_group="casa",
+            list_group="home",
             due_at=datetime(2026, 12, 15, 23, 59, tzinfo=tz).astimezone(UTC),
         )
         # Timed task due in 15 min
         task_timed = Task(
             title="Chiamare commercialista",
-            list_group="lavoro",
+            list_group="work",
             due_at=(base_local + timedelta(minutes=15)).astimezone(UTC),
         )
         # Completed task should NEVER notify
         task_done = Task(
             title="Già fatto",
-            list_group="generale",
+            list_group="general",
             due_at=(base_local + timedelta(minutes=10)).astimezone(UTC),
             is_completed=True,
         )
@@ -207,7 +207,7 @@ async def test_dispatch_due_reminders_and_deduplication(
         res1 = await dispatch_due_reminders(db, now=base_local.astimezone(UTC))
         assert res1 == {"events_notified": 1, "tasks_notified": 1}
         titles1 = {item["payload"]["title"] for item in fake_push.sent}
-        assert titles1 == {"Tra poco: Dentista", "Scadenza task: Chiamare commercialista"}
+        assert titles1 == {"Soon: Dentista", "Task due: Chiamare commercialista"}
 
         # Pass 2 at 08:35 local -> deduplicated (0 sent)
         res2 = await dispatch_due_reminders(
@@ -220,7 +220,7 @@ async def test_dispatch_due_reminders_and_deduplication(
             db, now=datetime(2026, 12, 15, 9, 5, tzinfo=tz).astimezone(UTC)
         )
         assert res3 == {"events_notified": 0, "tasks_notified": 1}
-        assert fake_push.sent[-1]["payload"]["title"] == "Scadenza task: Pagare bolletta"
+        assert fake_push.sent[-1]["payload"]["title"] == "Task due: Pagare bolletta"
         assert fake_push.sent[-1]["payload"]["url"] == "/?tab=tasks"
 
         # Pass 4 at 09:30 local -> task_eod also deduplicated
@@ -276,6 +276,6 @@ async def test_notify_recording_finished_variants(
 
     assert len(fake_push.sent) == 3
     assert fake_push.sent[0]["payload"]["url"] == "/?tab=inbox"
-    assert "2 conferme in Inbox" in fake_push.sent[0]["payload"]["title"]
+    assert "2 pending in Inbox" in fake_push.sent[0]["payload"]["title"]
     assert fake_push.sent[1]["payload"]["url"] == "/?tab=home"
-    assert fake_push.sent[2]["payload"]["title"] == "M.I.M.I.R. — Errore analisi vocale"
+    assert fake_push.sent[2]["payload"]["title"] == "M.I.M.I.R. — Voice analysis error"

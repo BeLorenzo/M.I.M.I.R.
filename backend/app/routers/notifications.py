@@ -10,6 +10,7 @@ from app.auth import require_auth
 from app.config import settings
 from app.database import get_db
 from app.models.push import PushSubscription
+from app.services.i18n import get_active_language, get_push_text
 from app.services.web_push import get_web_push_config_status, send_push_notification
 
 router = APIRouter(
@@ -157,7 +158,7 @@ async def send_test_notification(db: AsyncSession = Depends(get_db)) -> PushTest
     if not configured:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=reason or "Web Push non configurato",
+            detail=reason or "Web Push is not configured",
         )
 
     active_sub = (
@@ -168,13 +169,14 @@ async def send_test_notification(db: AsyncSession = Depends(get_db)) -> PushTest
     if active_sub is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Nessun dispositivo iscritto alle notifiche push",
+            detail="No devices subscribed to push notifications",
         )
 
+    lang = await get_active_language(db)
     result = await send_push_notification(
         db,
-        title="M.I.M.I.R. — Test Notifica",
-        body="Le notifiche Web Push funzionano su questo dispositivo.",
+        title=get_push_text("test_title", lang),
+        body=get_push_text("test_body", lang),
         category="test",
         target_url="/?tab=settings",
         dedup_key=None,

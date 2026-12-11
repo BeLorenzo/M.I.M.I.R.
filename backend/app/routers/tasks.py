@@ -17,6 +17,7 @@ from app.schemas.task import (
     TaskVectorSearchRequest,
 )
 from app.services.google_calendar import sync_task_to_calendar
+from app.services.i18n import normalize_list_group
 
 router = APIRouter(
     prefix="/api/tasks",
@@ -49,7 +50,7 @@ async def list_tasks(
 ) -> list[TaskOut]:
     stmt = select(Task).where(Task.deleted_at.is_(None))
     if list_group:
-        stmt = stmt.where(Task.list_group == list_group)
+        stmt = stmt.where(Task.list_group == normalize_list_group(list_group))
     if is_completed is not None:
         stmt = stmt.where(Task.is_completed == is_completed)
     if person_id is not None:

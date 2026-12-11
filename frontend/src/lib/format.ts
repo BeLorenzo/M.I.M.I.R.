@@ -1,58 +1,78 @@
-const dtFormatter = new Intl.DateTimeFormat("it-IT", {
-  timeZone: "Europe/Rome",
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+const USER_TIMEZONE =
+  (typeof Intl !== "undefined" && Intl.DateTimeFormat().resolvedOptions().timeZone) || "UTC";
 
-const dateFormatter = new Intl.DateTimeFormat("it-IT", {
-  timeZone: "Europe/Rome",
-  day: "2-digit",
-  month: "short",
-  year: "numeric",
-});
+let preferredTimeFormat: "auto" | "24h" | "12h" = "auto";
 
-const timeFormatter = new Intl.DateTimeFormat("it-IT", {
-  timeZone: "Europe/Rome",
-  hour: "2-digit",
-  minute: "2-digit",
-});
-
-const romeDateKeyFormatter = new Intl.DateTimeFormat("sv-SE", {
-  timeZone: "Europe/Rome",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-const shortDateFormatter = new Intl.DateTimeFormat("it-IT", {
-  timeZone: "Europe/Rome",
-  weekday: "short",
-  day: "2-digit",
-  month: "short",
-});
-
-export function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return dtFormatter.format(d);
+export function setPreferredTimeFormat(mode: "auto" | "24h" | "12h"): void {
+  preferredTimeFormat = mode;
 }
 
-export function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return dateFormatter.format(d);
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
+
+function getFormatter(
+  locale: string,
+  variant: string,
+  options: Intl.DateTimeFormatOptions
+): Intl.DateTimeFormat {
+  const key = `${locale}|${variant}|${preferredTimeFormat}`;
+  let fmt = formatterCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(locale, options);
+    formatterCache.set(key, fmt);
+  }
+  return fmt;
 }
 
-export function formatTime(iso: string | null | undefined): string {
+function getDateKey(date: Date): string {
+  return getFormatter("sv-SE", "datekey", {
+    timeZone: USER_TIMEZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+export function formatDateTime(iso: string | null | undefined, locale = "en-US"): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return timeFormatter.format(d);
+  const hour12 =
+    preferredTimeFormat === "24h" ? false : preferredTimeFormat === "12h" ? true : undefined;
+  return getFormatter(locale, "dt", {
+    timeZone: USER_TIMEZONE,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(hour12 !== undefined ? { hour12 } : {}),
+  }).format(d);
+}
+
+export function formatDate(iso: string | null | undefined, locale = "en-US"): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return getFormatter(locale, "d", {
+    timeZone: USER_TIMEZONE,
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  }).format(d);
+}
+
+export function formatTime(iso: string | null | undefined, locale = "en-US"): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const hour12 =
+    preferredTimeFormat === "24h" ? false : preferredTimeFormat === "12h" ? true : undefined;
+  return getFormatter(locale, "t", {
+    timeZone: USER_TIMEZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(hour12 !== undefined ? { hour12 } : {}),
+  }).format(d);
 }
 
 export function formatDuration(seconds: number | null | undefined): string {
@@ -92,7 +112,7 @@ export function toDateInputValue(iso: string | null | undefined): string {
   if (!iso) return "";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
-  return romeDateKeyFormatter.format(d);
+  return getDateKey(d);
 }
 
 export function fromDateInputValue(val: string): string | null {
@@ -105,43 +125,67 @@ export function fromDateInputValue(val: string): string | null {
 
 export type TaskDueTone = "overdue" | "soon" | "upcoming" | "muted";
 
+export interface TaskDueLabels {
+  dueToday: (timeSuffix: string) => string;
+  dueTomorrow: (timeSuffix: string) => string;
+  dueByDate: (shortDate: string, timeSuffix: string) => string;
+  overdueDate: (shortDate: string, timeSuffix: string) => string;
+}
+
+const DEFAULT_TASK_DUE_LABELS: TaskDueLabels = {
+  dueToday: (timeSuffix) => `Due today${timeSuffix}`,
+  dueTomorrow: (timeSuffix) => `Due tomorrow${timeSuffix}`,
+  dueByDate: (shortDate, timeSuffix) => `Due ${shortDate}${timeSuffix}`,
+  overdueDate: (shortDate, timeSuffix) => `Overdue · ${shortDate}${timeSuffix}`,
+};
+
 export function formatTaskDue(
   iso: string | null | undefined,
-  isCompleted = false
+  isCompleted = false,
+  locale = "en-US",
+  labels: TaskDueLabels = DEFAULT_TASK_DUE_LABELS
 ): { label: string; tone: TaskDueTone } | null {
   if (!iso) return null;
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return null;
 
-  const dueDateStr = romeDateKeyFormatter.format(d);
+  const dueDateStr = getDateKey(d);
   const now = new Date();
-  const todayStr = romeDateKeyFormatter.format(now);
+  const todayStr = getDateKey(now);
   const [y, m, day] = todayStr.split("-").map(Number);
-  const tomorrowStr = romeDateKeyFormatter.format(new Date(Date.UTC(y, m - 1, day + 1, 12, 0, 0)));
+  const tomorrowStr = getDateKey(new Date(Date.UTC(y, m - 1, day + 1, 12, 0, 0)));
 
-  const shortDate = shortDateFormatter.format(d);
-  const timeStr = timeFormatter.format(d);
-  const timeSuffix = timeStr !== "23:59" && timeStr !== "00:00" ? ` · ${timeStr}` : "";
+  const shortDate = getFormatter(locale, "shortd", {
+    timeZone: USER_TIMEZONE,
+    weekday: "short",
+    day: "2-digit",
+    month: "short",
+  }).format(d);
+  const timeStr = formatTime(iso, locale);
+  const isEndOrStartOfDay =
+    (d.getHours() === 23 && d.getMinutes() === 59) ||
+    (d.getHours() === 0 && d.getMinutes() === 0);
+  const timeSuffix = !isEndOrStartOfDay ? ` · ${timeStr}` : "";
 
   if (isCompleted) {
-    return { label: `Entro ${shortDate}${timeSuffix}`, tone: "muted" };
+    return { label: labels.dueByDate(shortDate, timeSuffix), tone: "muted" };
   }
 
   if (dueDateStr < todayStr || (dueDateStr === todayStr && d.getTime() < now.getTime())) {
-    return { label: `Scaduto · ${shortDate}${timeSuffix}`, tone: "overdue" };
+    return { label: labels.overdueDate(shortDate, timeSuffix), tone: "overdue" };
   }
 
   if (dueDateStr === todayStr) {
-    return { label: `Entro oggi${timeSuffix}`, tone: "soon" };
+    return { label: labels.dueToday(timeSuffix), tone: "soon" };
   }
 
   if (dueDateStr === tomorrowStr) {
-    return { label: `Entro domani${timeSuffix}`, tone: "soon" };
+    return { label: labels.dueTomorrow(timeSuffix), tone: "soon" };
   }
 
   const diffMs = d.getTime() - now.getTime();
   return {
-    label: `Entro ${shortDate}${timeSuffix}`,
+    label: labels.dueByDate(shortDate, timeSuffix),
     tone: diffMs <= 3 * 24 * 60 * 60 * 1000 ? "soon" : "upcoming",
   };
 }
@@ -153,7 +197,17 @@ export interface AgendaDayGroup {
   isPastDay: boolean;
 }
 
-export function formatAgendaDayGroup(iso: string): AgendaDayGroup {
+export interface AgendaDayLabels {
+  today: string;
+  tomorrow: string;
+  yesterday: string;
+}
+
+export function formatAgendaDayGroup(
+  iso: string,
+  locale = "en-US",
+  labels: AgendaDayLabels = { today: "Today", tomorrow: "Tomorrow", yesterday: "Yesterday" }
+): AgendaDayGroup {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) {
     return {
@@ -164,24 +218,29 @@ export function formatAgendaDayGroup(iso: string): AgendaDayGroup {
     };
   }
 
-  const key = romeDateKeyFormatter.format(d);
-  const todayStr = romeDateKeyFormatter.format(new Date());
+  const key = getDateKey(d);
+  const todayStr = getDateKey(new Date());
   const [y, m, day] = todayStr.split("-").map(Number);
-  const tomorrowStr = romeDateKeyFormatter.format(new Date(Date.UTC(y, m - 1, day + 1, 12, 0, 0)));
-  const yesterdayStr = romeDateKeyFormatter.format(new Date(Date.UTC(y, m - 1, day - 1, 12, 0, 0)));
+  const tomorrowStr = getDateKey(new Date(Date.UTC(y, m - 1, day + 1, 12, 0, 0)));
+  const yesterdayStr = getDateKey(new Date(Date.UTC(y, m - 1, day - 1, 12, 0, 0)));
 
   const isToday = key === todayStr;
   const isPastDay = key < todayStr;
 
   let heading: string;
   if (isToday) {
-    heading = "Oggi";
+    heading = labels.today;
   } else if (key === tomorrowStr) {
-    heading = "Domani";
+    heading = labels.tomorrow;
   } else if (key === yesterdayStr) {
-    heading = "Ieri";
+    heading = labels.yesterday;
   } else {
-    const raw = shortDateFormatter.format(d);
+    const raw = getFormatter(locale, "shortd", {
+      timeZone: USER_TIMEZONE,
+      weekday: "short",
+      day: "2-digit",
+      month: "short",
+    }).format(d);
     heading = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : key;
   }
 

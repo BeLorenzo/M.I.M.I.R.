@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { X } from "lucide-react";
+import { useI18n } from "../i18n/I18nContext";
 
 interface ModalDialogProps {
   open: boolean;
@@ -16,6 +17,7 @@ export function ModalDialog({
   children,
   maxWidthClass = "max-w-lg",
 }: ModalDialogProps) {
+  const { t } = useI18n();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const pressedOutsideRef = useRef(false);
@@ -93,7 +95,7 @@ export function ModalDialog({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Chiudi finestra"
+              aria-label={t("common_close")}
               className="inline-flex min-h-11 min-w-11 -mr-1.5 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
             >
               <X className="h-5 w-5" />

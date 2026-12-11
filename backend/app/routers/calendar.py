@@ -125,7 +125,7 @@ async def trigger_calendar_sync(db: AsyncSession = Depends(get_db)) -> CalendarS
     if not configured:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=reason or "Google Calendar non configurato",
+            detail=reason or "Google Calendar is not configured",
         )
 
     try:
@@ -133,7 +133,7 @@ async def trigger_calendar_sync(db: AsyncSession = Depends(get_db)) -> CalendarS
     except Exception as exc:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Errore sincronizzazione Google Calendar: {exc}",
+            detail=f"Google Calendar sync error: {exc}",
         ) from exc
 
     cal_status = await _build_calendar_status(db)

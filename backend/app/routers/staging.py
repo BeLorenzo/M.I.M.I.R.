@@ -24,6 +24,7 @@ from app.schemas.staging import (
 )
 from app.services.context_lookup import parse_uuid
 from app.services.google_calendar import sync_event_to_calendar, sync_task_to_calendar
+from app.services.i18n import normalize_list_group
 
 router = APIRouter(
     prefix="/api/staging",
@@ -263,7 +264,7 @@ async def _apply_task_proposal(
     task = Task(
         title=data.get("title") or "Task",
         notes=data.get("notes"),
-        list_group=data.get("list_group") or "generale",
+        list_group=normalize_list_group(data.get("list_group") or "general"),
         due_at=due_at,
         priority=int(data.get("priority", 0)),
         person_id=person_id,

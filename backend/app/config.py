@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
     audio_storage_path: str = "/data/audio"
     tz: str = "Europe/Rome"
+    app_language: str = "en"
 
     # Gemini API
     gemini_api_key: str = ""

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff, Calendar, Coins, RefreshCw, Search, Send } from "lucide-react";
+import { useI18n } from "../i18n/I18nContext";
 import { api } from "../lib/api";
 import { formatDateTime, formatDuration, formatUsd } from "../lib/format";
 
@@ -17,6 +18,7 @@ function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
 }
 
 export function SettingsCostsView() {
+  const { locale, t, recordKindLabel } = useI18n();
   const queryClient = useQueryClient();
   const [searchInput, setSearchInput] = useState("");
   const [submittedQ, setSubmittedQ] = useState("");
@@ -69,12 +71,12 @@ export function SettingsCostsView() {
     mutationFn: () => api.sendTestPush(),
     onSuccess: (res) => {
       setPushError(null);
-      setPushMessage(`Notifica di test inviata (${res.sent} ok, ${res.failed} errori).`);
+      setPushMessage(`${res.sent} OK, ${res.failed} failed`);
       void queryClient.invalidateQueries({ queryKey: ["notifications-status"] });
     },
     onError: (err) => {
       setPushMessage(null);
-      setPushError(err instanceof Error ? err.message : "Errore invio notifica di test");
+      setPushError(err instanceof Error ? err.message : t("settings_pushEnableErr"));
     },
   });
 
@@ -82,7 +84,7 @@ export function SettingsCostsView() {
     if (!pushSupported) return;
     const vapidKey = pushStatusQuery.data?.vapid_public_key;
     if (!vapidKey) {
-      setPushError("Chiave pubblica VAPID non configurata sul server.");
+      setPushError(t("settings_pushVapidMissing"));
       return;
     }
     setPushBusy(true);
@@ -91,7 +93,7 @@ export function SettingsCostsView() {
     try {
       const permission = await Notification.requestPermission();
       if (permission !== "granted") {
-        setPushError("Permesso notifiche negato dal browser.");
+        setPushError(t("settings_pushPermissionDenied"));
         return;
       }
       const reg = await navigator.serviceWorker.ready;
@@ -104,18 +106,18 @@ export function SettingsCostsView() {
       }
       const json = sub.toJSON();
       if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
-        throw new Error("Subscription browser incompleta.");
+        throw new Error(t("settings_pushIncompleteSub"));
       }
       await api.subscribePush({
         endpoint: json.endpoint,
         keys: { p256dh: json.keys.p256dh, auth: json.keys.auth },
-        device_label: navigator.userAgent.includes("Android") ? "Android PWA" : "Browser PC",
+        device_label: navigator.userAgent.includes("Android") ? "Android PWA" : "Desktop Browser",
       });
       setDevicePushSubscribed(true);
-      setPushMessage("Notifiche push attivate su questo dispositivo.");
+      setPushMessage(t("settings_pushEnabledMsg"));
       await queryClient.invalidateQueries({ queryKey: ["notifications-status"] });
     } catch (err) {
-      setPushError(err instanceof Error ? err.message : "Errore attivazione push");
+      setPushError(err instanceof Error ? err.message : t("settings_pushEnableErr"));
     } finally {
       setPushBusy(false);
     }
@@ -135,10 +137,10 @@ export function SettingsCostsView() {
         await api.unsubscribePush(endpoint);
       }
       setDevicePushSubscribed(false);
-      setPushMessage("Notifiche push disattivate su questo dispositivo.");
+      setPushMessage(t("settings_pushDisabledMsg"));
       await queryClient.invalidateQueries({ queryKey: ["notifications-status"] });
     } catch (err) {
-      setPushError(err instanceof Error ? err.message : "Errore disattivazione push");
+      setPushError(err instanceof Error ? err.message : t("settings_pushDisableErr"));
     } finally {
       setPushBusy(false);
     }
@@ -159,16 +161,17 @@ export function SettingsCostsView() {
   const pctUsed = usage
     ? Math.min(100, (usage.current_month.cost_usd_est / usage.monthly_credit_usd) * 100)
     : 0;
+
   return (
-    <div className="space-y-6 pb-6">
+    <div className="space-y-6 pb-24 md:pb-6">
       <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
-        Ricerca Globale, Costi &amp; Impostazioni
+        {t("settings_title")}
       </h1>
 
       {/* Global Search */}
       <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
         <h2 className="font-display mb-3.5 text-xl font-normal sm:text-2xl">
-          Ricerca Globale Ibrida
+          {t("settings_hybridSearchTitle")}
         </h2>
         <search>
           <form onSubmit={handleSearch} className="flex gap-2">
@@ -176,8 +179,8 @@ export function SettingsCostsView() {
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mimir-muted)]" />
               <input
                 type="search"
-                aria-label="Ricerca globale"
-                placeholder="Cerca persone, eventi, task, idee, regali, sfoghi..."
+                aria-label={t("settings_searchAria")}
+                placeholder={t("settings_searchPlaceholder")}
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 className="mimir-input min-h-12 w-full rounded-xl pl-10 pr-3.5 text-sm"
@@ -187,23 +190,37 @@ export function SettingsCostsView() {
               type="submit"
               className="min-h-12 shrink-0 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)]"
             >
-              Cerca
+              {t("common_search")}
             </button>
           </form>
         </search>
 
         {searchQuery.isFetching ? (
-          <p className="mt-3 text-sm text-[var(--mimir-muted)]">Ricerca in corso...</p>
+          <p className="mt-3 text-sm text-[var(--mimir-muted)]">{t("settings_searching")}</p>
         ) : searchQuery.data ? (
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {[
-              { title: "Persone", items: searchQuery.data.people.map((p) => p.display_name) },
-              { title: "Eventi", items: searchQuery.data.events.map((e) => e.title) },
-              { title: "Task", items: searchQuery.data.tasks.map((t) => t.title) },
-              { title: "Idee", items: searchQuery.data.ideas.map((i) => i.title) },
               {
-                title: "Record",
-                items: searchQuery.data.records.map((r) => `${r.kind}: ${r.title}`),
+                title: t("settings_groupPeople"),
+                items: searchQuery.data.people.map((p) => p.display_name),
+              },
+              {
+                title: t("settings_groupEvents"),
+                items: searchQuery.data.events.map((ev) => ev.title),
+              },
+              {
+                title: t("settings_groupTasks"),
+                items: searchQuery.data.tasks.map((tk) => tk.title),
+              },
+              {
+                title: t("settings_groupIdeas"),
+                items: searchQuery.data.ideas.map((i) => i.title),
+              },
+              {
+                title: t("settings_groupRecords"),
+                items: searchQuery.data.records.map(
+                  (r) => `${recordKindLabel(r.kind)}: ${r.title}`
+                ),
               },
             ].map((grp) => (
               <div key={grp.title} className="rounded-xl bg-[var(--mimir-well)] p-3.5">
@@ -211,7 +228,7 @@ export function SettingsCostsView() {
                   {grp.title} ({grp.items.length})
                 </p>
                 {grp.items.length === 0 ? (
-                  <p className="text-xs text-[var(--mimir-muted)]">Nessun risultato</p>
+                  <p className="text-xs text-[var(--mimir-muted)]">{t("settings_noResults")}</p>
                 ) : (
                   <ul className="divide-y divide-[var(--mimir-border-subtle)] text-sm">
                     {grp.items.map((label, idx) => (
@@ -232,46 +249,54 @@ export function SettingsCostsView() {
         <div className="mb-4 flex items-center gap-2.5">
           <Coins className="h-5 w-5 text-[var(--mimir-accent)]" />
           <h2 className="font-display text-xl font-normal sm:text-2xl">
-            Spese Gemini ({usage?.month_label ?? "Mese corrente"})
+            {t("settings_geminiCostsTitle", {
+              month: usage?.month_label ?? t("settings_currentMonthFallback"),
+            })}
           </h2>
         </div>
 
         {usageQuery.isLoading ? (
-          <p className="text-sm text-[var(--mimir-muted)]">Caricamento statistiche...</p>
+          <p className="text-sm text-[var(--mimir-muted)]">{t("settings_loadingStats")}</p>
         ) : usage ? (
           <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="rounded-xl bg-[var(--mimir-well)] p-4">
-                <p className="text-xs text-[var(--mimir-muted)]">Spesa mese corrente</p>
+                <p className="text-xs text-[var(--mimir-muted)]">{t("settings_spendThisMonth")}</p>
                 <p className="font-display mt-1 text-3xl text-[var(--mimir-accent)]">
                   {formatUsd(usage.current_month.cost_usd_est)}
                 </p>
                 <p className="font-tabular mt-1 text-xs text-[var(--mimir-muted)]">
-                  su ${usage.monthly_credit_usd.toFixed(2)} credito Google AI Pro
+                  {t("settings_googleAiProCredit", {
+                    credit: usage.monthly_credit_usd.toFixed(2),
+                  })}
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--mimir-well)] p-4">
-                <p className="text-xs text-[var(--mimir-muted)]">Vocali questo mese</p>
+                <p className="text-xs text-[var(--mimir-muted)]">
+                  {t("settings_recordingsThisMonth")}
+                </p>
                 <p className="font-display mt-1 text-3xl text-[var(--mimir-text)]">
                   {usage.current_month.recordings_count}
                 </p>
                 <p className="font-tabular mt-1 text-xs text-[var(--mimir-muted)]">
-                  Totale storico: {usage.all_time.recordings_count}
+                  {t("settings_allTimeTotal", { count: usage.all_time.recordings_count })}
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--mimir-well)] p-4">
-                <p className="text-xs text-[var(--mimir-muted)]">Token mese (In / Out / Think)</p>
+                <p className="text-xs text-[var(--mimir-muted)]">
+                  {t("settings_monthlyTokensLabel")}
+                </p>
                 <p className="font-tabular mt-2 text-sm font-semibold text-[var(--mimir-text)]">
-                  {usage.current_month.input_tokens.toLocaleString("it-IT")} /{" "}
-                  {usage.current_month.output_tokens.toLocaleString("it-IT")} /{" "}
-                  {usage.current_month.thought_tokens.toLocaleString("it-IT")}
+                  {usage.current_month.input_tokens.toLocaleString(locale)} /{" "}
+                  {usage.current_month.output_tokens.toLocaleString(locale)} /{" "}
+                  {usage.current_month.thought_tokens.toLocaleString(locale)}
                 </p>
               </div>
             </div>
 
             <div>
               <div className="mb-1.5 flex justify-between text-xs text-[var(--mimir-muted)]">
-                <span>Consumo credito mensile ($10/mese)</span>
+                <span>{t("settings_monthlyCreditUsage")}</span>
                 <span className="font-tabular font-semibold text-[var(--mimir-text)]">
                   {pctUsed.toFixed(1)}%
                 </span>
@@ -289,13 +314,17 @@ export function SettingsCostsView() {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--mimir-border)] text-[var(--mimir-muted)]">
-                      <th className="py-2 pr-3 font-semibold uppercase tracking-wider">Data</th>
-                      <th className="py-2 pr-3 font-semibold uppercase tracking-wider">Durata</th>
                       <th className="py-2 pr-3 font-semibold uppercase tracking-wider">
-                        Token (In/Out)
+                        {t("settings_colDate")}
+                      </th>
+                      <th className="py-2 pr-3 font-semibold uppercase tracking-wider">
+                        {t("settings_colDuration")}
+                      </th>
+                      <th className="py-2 pr-3 font-semibold uppercase tracking-wider">
+                        {t("settings_colTokens")}
                       </th>
                       <th className="py-2 text-right font-semibold uppercase tracking-wider">
-                        Costo
+                        {t("settings_colCost")}
                       </th>
                     </tr>
                   </thead>
@@ -303,7 +332,7 @@ export function SettingsCostsView() {
                     {usage.recent_costs.map((rc) => (
                       <tr key={rc.id}>
                         <td className="font-tabular py-2.5 pr-3 text-[var(--mimir-muted)]">
-                          {formatDateTime(rc.created_at)}
+                          {formatDateTime(rc.created_at, locale)}
                         </td>
                         <td className="font-tabular py-2.5 pr-3">
                           {formatDuration(rc.duration_sec)}
@@ -330,7 +359,7 @@ export function SettingsCostsView() {
           <div className="flex items-center gap-2.5">
             <Calendar className="h-5 w-5 text-[var(--mimir-accent)]" />
             <h2 className="font-display text-xl font-normal sm:text-2xl">
-              Google Calendar Sync (2-Way)
+              {t("settings_gcalTitle")}
             </h2>
           </div>
           {calendarStatusQuery.data?.configured ? (
@@ -343,13 +372,17 @@ export function SettingsCostsView() {
               <RefreshCw
                 className={`h-3.5 w-3.5 ${syncCalendarMutation.isPending ? "animate-spin" : ""}`}
               />
-              <span>{syncCalendarMutation.isPending ? "Sincronizzo..." : "Sincronizza ora"}</span>
+              <span>
+                {syncCalendarMutation.isPending
+                  ? t("agenda_syncing")
+                  : `${t("agenda_syncNow")} ${t("agenda_syncNowSuffix")}`.trim()}
+              </span>
             </button>
           ) : null}
         </div>
 
         {calendarStatusQuery.isLoading ? (
-          <p className="text-sm text-[var(--mimir-muted)]">Verifica stato Google Calendar...</p>
+          <p className="text-sm text-[var(--mimir-muted)]">{t("settings_checkingGcal")}</p>
         ) : calendarStatusQuery.data ? (
           <div className="space-y-3.5 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -362,7 +395,9 @@ export function SettingsCostsView() {
                   }`}
                 />
                 <span>
-                  {calendarStatusQuery.data.configured ? "Configurato" : "Non configurato"}
+                  {calendarStatusQuery.data.configured
+                    ? t("settings_configured")
+                    : t("settings_notConfigured")}
                 </span>
               </span>
               {calendarStatusQuery.data.calendar_id ? (
@@ -378,45 +413,48 @@ export function SettingsCostsView() {
 
             <div className="grid gap-3 sm:grid-cols-4">
               <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
-                <p className="text-xs text-[var(--mimir-muted)]">Eventi sync</p>
+                <p className="text-xs text-[var(--mimir-muted)]">{t("settings_syncedEvents")}</p>
                 <p className="font-tabular mt-1 text-lg font-semibold">
                   {calendarStatusQuery.data.synced_events_count}
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
-                <p className="text-xs text-[var(--mimir-muted)]">Task (due_at) sync</p>
+                <p className="text-xs text-[var(--mimir-muted)]">{t("settings_syncedDueTasks")}</p>
                 <p className="font-tabular mt-1 text-lg font-semibold">
                   {calendarStatusQuery.data.synced_tasks_count}
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
-                <p className="text-xs text-[var(--mimir-muted)]">In coda push</p>
+                <p className="text-xs text-[var(--mimir-muted)]">{t("settings_pendingPush")}</p>
                 <p className="font-tabular mt-1 text-lg font-semibold">
                   {calendarStatusQuery.data.pending_count}
                 </p>
               </div>
               <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
-                <p className="text-xs text-[var(--mimir-muted)]">Ultimo pull</p>
+                <p className="text-xs text-[var(--mimir-muted)]">{t("settings_lastPull")}</p>
                 <p className="font-tabular mt-1 text-xs font-medium">
                   {calendarStatusQuery.data.last_pull_at
-                    ? formatDateTime(calendarStatusQuery.data.last_pull_at)
-                    : "Mai"}
+                    ? formatDateTime(calendarStatusQuery.data.last_pull_at, locale)
+                    : t("settings_never")}
                 </p>
               </div>
             </div>
 
             {calendarStatusQuery.data.last_error ? (
               <p className="rounded-r-xl border-l-2 border-[var(--mimir-danger)] bg-[var(--mimir-danger-soft)] px-3.5 py-2.5 text-xs text-[var(--mimir-danger)]">
-                Ultimo errore: {calendarStatusQuery.data.last_error}
+                {t("settings_lastError", { error: calendarStatusQuery.data.last_error })}
               </p>
             ) : null}
 
             {syncCalendarMutation.isSuccess ? (
               <p className="font-tabular text-xs text-[var(--mimir-success)]">
-                Sync completata — Pull: +{syncCalendarMutation.data.pull.created} creati,{" "}
-                {syncCalendarMutation.data.pull.updated} aggiornati,{" "}
-                {syncCalendarMutation.data.pull.deleted} eliminati · Push retry:{" "}
-                {syncCalendarMutation.data.push.succeeded}/{syncCalendarMutation.data.push.retried}.
+                {t("settings_syncSummary", {
+                  created: syncCalendarMutation.data.pull.created,
+                  updated: syncCalendarMutation.data.pull.updated,
+                  deleted: syncCalendarMutation.data.pull.deleted,
+                  succeeded: syncCalendarMutation.data.push.succeeded,
+                  retried: syncCalendarMutation.data.push.retried,
+                })}
               </p>
             ) : null}
           </div>
@@ -429,7 +467,7 @@ export function SettingsCostsView() {
           <div className="flex items-center gap-2.5">
             <Bell className="h-5 w-5 text-[var(--mimir-accent)]" />
             <h2 className="font-display text-xl font-normal sm:text-2xl">
-              Notifiche Push (PWA)
+              {t("settings_webPushTitle")}
             </h2>
           </div>
 
@@ -443,7 +481,7 @@ export function SettingsCostsView() {
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-well)] px-3.5 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-danger)]/60 disabled:opacity-50"
                 >
                   <BellOff className="h-3.5 w-3.5 text-[var(--mimir-danger)]" />
-                  <span>Disattiva qui</span>
+                  <span>{t("settings_disableHere")}</span>
                 </button>
               ) : (
                 <button
@@ -453,7 +491,7 @@ export function SettingsCostsView() {
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-xs font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
                 >
                   <Bell className="h-3.5 w-3.5" />
-                  <span>{pushBusy ? "Attivo..." : "Attiva su questo dispositivo"}</span>
+                  <span>{pushBusy ? t("settings_enabling") : t("settings_enableDevice")}</span>
                 </button>
               )
             ) : null}
@@ -467,14 +505,14 @@ export function SettingsCostsView() {
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-well)] px-3.5 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
-                <span>{testPushMutation.isPending ? "Invio..." : "Invia test"}</span>
+                <span>{testPushMutation.isPending ? t("settings_sending") : t("settings_sendTest")}</span>
               </button>
             ) : null}
           </div>
         </div>
 
         {pushStatusQuery.isLoading ? (
-          <p className="text-sm text-[var(--mimir-muted)]">Verifica Web Push...</p>
+          <p className="text-sm text-[var(--mimir-muted)]">{t("settings_checkingPush")}</p>
         ) : pushStatusQuery.data ? (
           <div className="space-y-2.5 text-sm">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
@@ -486,26 +524,28 @@ export function SettingsCostsView() {
                       : "bg-[var(--mimir-muted)]"
                   }`}
                 />
-                <span>{pushStatusQuery.data.configured ? "VAPID attivo" : "Non configurato"}</span>
+                <span>
+                  {pushStatusQuery.data.configured
+                    ? t("settings_vapidActive")
+                    : t("settings_notConfigured")}
+                </span>
               </span>
               <span className="text-[var(--mimir-muted)]">
-                Dispositivi attivi:{" "}
+                {t("settings_activeDevices")}{" "}
                 <strong className="font-tabular text-[var(--mimir-text)]">
                   {pushStatusQuery.data.active_subscriptions_count}
                 </strong>
               </span>
               <span className="font-tabular text-[var(--mimir-muted)]">
-                · Reminder: -{pushStatusQuery.data.reminder_lead_minutes} min eventi, ore{" "}
-                {String(pushStatusQuery.data.reminder_task_hour_local).padStart(2, "0")}:00 task
-                giornalieri
+                {t("settings_reminderConfig", {
+                  minutes: pushStatusQuery.data.reminder_lead_minutes,
+                  hour: String(pushStatusQuery.data.reminder_task_hour_local).padStart(2, "0"),
+                })}
               </span>
             </div>
 
             {!pushSupported ? (
-              <p className="text-xs text-[var(--mimir-warning)]">
-                Questo browser o contesto non supporta Push API (su Android serve HTTPS Tailscale o
-                localhost).
-              </p>
+              <p className="text-xs text-[var(--mimir-warning)]">{t("settings_pushUnsupported")}</p>
             ) : null}
 
             {pushStatusQuery.data.reason ? (
@@ -521,7 +561,6 @@ export function SettingsCostsView() {
           </div>
         ) : null}
       </section>
-
     </div>
   );
 }

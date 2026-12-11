@@ -8,6 +8,8 @@ import type {
   HealthResponse,
   IdeaItem,
   Person,
+  PreferencesResponse,
+  PreferencesUpdate,
   PushStatus,
   PushSubscriptionItem,
   PushTestResult,
@@ -39,7 +41,7 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   });
 
   if (!response.ok) {
-    let detail = `Errore HTTP ${response.status}`;
+    let detail = `HTTP error ${response.status}`;
     try {
       const data = (await response.json()) as { detail?: string };
       if (data?.detail) detail = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
@@ -261,4 +263,13 @@ export const api = {
 
   sendTestPush: () =>
     apiFetch<PushTestResult>("/api/notifications/test", { method: "POST" }),
+
+  // Settings & Personalization
+  getSettings: () => apiFetch<PreferencesResponse>("/api/settings"),
+
+  updateSettings: (payload: PreferencesUpdate) =>
+    apiFetch<PreferencesResponse>("/api/settings", {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
 };

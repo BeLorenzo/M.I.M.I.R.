@@ -1,4 +1,5 @@
 import { Edit3, Flame, Gift, StickyNote, Trash2, User } from "lucide-react";
+import { useI18n } from "../i18n/I18nContext";
 import { formatDate } from "../lib/format";
 import type { Person, RecordItem } from "../types/api";
 
@@ -19,6 +20,7 @@ export function RecordCard({
   showLinkedPeople = false,
   onOpenPerson,
 }: RecordCardProps) {
+  const { locale, t, recordKindLabel, personRoleLabel } = useI18n();
   const isGift = rec.kind === "gift_given" || rec.kind === "gift_idea";
   const isRant = rec.kind === "rant";
   const anger = Number(rec.attributes?.anger_level ?? 0);
@@ -39,14 +41,14 @@ export function RecordCard({
             <StickyNote className="h-4 w-4 text-[var(--mimir-muted)]" />
           )}
           <span className="font-tabular text-xs font-medium uppercase tracking-wider text-[var(--mimir-muted)]">
-            {rec.kind}
+            {recordKindLabel(rec.kind)}
           </span>
           {occasion ? (
             <span className="text-xs text-[var(--mimir-muted)]">· {occasion}</span>
           ) : null}
           {rec.occurred_on ? (
             <span className="font-tabular text-xs text-[var(--mimir-muted)]">
-              · {formatDate(rec.occurred_on)}
+              · {formatDate(rec.occurred_on, locale)}
             </span>
           ) : null}
         </div>
@@ -55,7 +57,7 @@ export function RecordCard({
             <button
               type="button"
               onClick={() => onEdit(rec)}
-              aria-label={`Modifica ${rec.title}`}
+              aria-label={t("common_editItemAria", { title: rec.title })}
               className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
             >
               <Edit3 className="h-3.5 w-3.5" />
@@ -64,7 +66,7 @@ export function RecordCard({
           <button
             type="button"
             onClick={() => onDelete(rec.id)}
-            aria-label={`Elimina ${rec.title}`}
+            aria-label={t("common_deleteItemAria", { title: rec.title })}
             className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-danger-soft)] hover:text-[var(--mimir-danger)]"
           >
             <Trash2 className="h-3.5 w-3.5" />
@@ -81,7 +83,7 @@ export function RecordCard({
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           {rec.people.map((link) => {
             const person = peopleById.get(link.person_id);
-            const label = `${person ? person.display_name : link.person_id} (${link.role})`;
+            const label = `${person ? person.display_name : link.person_id} (${personRoleLabel(link.role)})`;
             if (onOpenPerson) {
               return (
                 <button
@@ -111,7 +113,7 @@ export function RecordCard({
       {isRant && anger > 0 ? (
         <div className="mt-3 space-y-2 border-t border-[var(--mimir-border-subtle)] pt-3">
           <div className="flex items-center gap-2.5 text-xs font-medium text-[var(--mimir-danger)]">
-            <span className="font-tabular">Livello rabbia: {anger}/5</span>
+            <span className="font-tabular">{t("record_angerDisplay", { anger })}</span>
             <div className="flex gap-1" aria-hidden="true">
               {[1, 2, 3, 4, 5].map((lvl) => (
                 <span
@@ -125,7 +127,9 @@ export function RecordCard({
           </div>
           {coolDown ? (
             <p className="border-l-2 border-[var(--mimir-accent)] bg-[var(--mimir-well)] px-3 py-2 text-xs leading-relaxed text-[var(--mimir-muted)]">
-              <strong className="font-semibold text-[var(--mimir-text)]">A mente fredda:</strong>{" "}
+              <strong className="font-semibold text-[var(--mimir-text)]">
+                {t("record_coolDownLabel")}
+              </strong>{" "}
               {coolDown}
             </p>
           ) : null}

@@ -24,7 +24,7 @@ class Idea(Base):
         Index(
             "idx_ideas_fts",
             text(
-                "to_tsvector('italian', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(details, ''))"
+                "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(details, ''))"
             ),
             postgresql_using="gin",
         ),

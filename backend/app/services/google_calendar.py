@@ -17,19 +17,19 @@ from app.config import settings
 from app.models.event import Event
 from app.models.sync import ExternalSync, SyncState
 from app.models.task import Task
+from app.services.i18n import (
+    get_active_language,
+    get_calendar_due_label,
+    get_calendar_sync_footer,
+    get_calendar_untitled,
+    get_task_group_prefix,
+)
 
 logger = logging.getLogger("mimir.google_calendar")
 
 GOOGLE_CALENDAR_PROVIDER = "google_calendar"
 CALENDAR_SCOPES = ("https://www.googleapis.com/auth/calendar",)
 _CALENDAR_API_BASE = "https://www.googleapis.com/calendar/v3"
-
-_TASK_GROUP_PREFIX: dict[str, str] = {
-    "spesa": "[Spesa]",
-    "casa": "[Casa]",
-    "lavoro": "[Lavoro]",
-    "generale": "[Task]",
-}
 
 
 class CalendarSyncTokenExpiredError(Exception):
@@ -74,14 +74,14 @@ def get_calendar_config_status() -> tuple[bool, str | None]:
     if _provider_override is not None:
         return True, None
     if not settings.google_calendar_enabled:
-        return False, "Sync Google Calendar disabilitata (GOOGLE_CALENDAR_ENABLED=false)"
+        return False, "Google Calendar sync disabled (GOOGLE_CALENDAR_ENABLED=false)"
     if not settings.google_calendar_id.strip():
-        return False, "ID calendario non configurato (GOOGLE_CALENDAR_ID)"
+        return False, "Calendar ID not configured (GOOGLE_CALENDAR_ID)"
     cred_path = Path(settings.google_calendar_credentials_path)
     if not cred_path.is_file():
         return (
             False,
-            f"File credenziali Service Account non trovato ({settings.google_calendar_credentials_path})",
+            f"Service Account credentials file not found ({settings.google_calendar_credentials_path})",
         )
     return True, None
 
@@ -267,7 +267,7 @@ def build_event_payload(event: Event) -> dict[str, Any]:
     }
 
 
-def build_task_payload(task: Task) -> dict[str, Any]:
+def build_task_payload(task: Task, language: str = "en") -> dict[str, Any]:
     """Convert a Task with due_at into an all-day transparent Google Calendar reminder."""
     if task.due_at is None:
         raise ValueError("Cannot build Google Calendar payload for task without due_at")
@@ -275,14 +275,14 @@ def build_task_payload(task: Task) -> dict[str, Any]:
     tz = ZoneInfo(settings.tz)
     due_local = task.due_at.astimezone(tz)
     due_date = due_local.date()
-    prefix = _TASK_GROUP_PREFIX.get(task.list_group, "[Task]")
+    prefix = get_task_group_prefix(task.list_group, language)
 
     desc_parts: list[str] = []
     if task.notes and task.notes.strip():
         desc_parts.append(task.notes.strip())
     if (due_local.hour, due_local.minute) != (23, 59):
-        desc_parts.append(f"Scadenza: {due_local.strftime('%H:%M')}")
-    desc_parts.append("[Sincronizzato da M.I.M.I.R.]")
+        desc_parts.append(get_calendar_due_label(due_local.strftime("%H:%M"), language))
+    desc_parts.append(get_calendar_sync_footer(language))
 
     return {
         "summary": f"{prefix} {task.title}",
@@ -395,12 +395,14 @@ async def sync_task_to_calendar(
     db: AsyncSession,
     task: Task,
     provider: CalendarProvider | None = None,
+    language: str | None = None,
 ) -> ExternalSync | None:
     """Best-effort push/delete of a Task with due_at to Google Calendar."""
     active_provider = _resolve_provider(provider)
     if active_provider is None:
         return None
 
+    active_lang = language or await get_active_language(db)
     calendar_id = get_active_calendar_id()
     sync_row = await _get_task_sync_row(db, task.id)
     now = datetime.now(UTC)
@@ -439,7 +441,7 @@ async def sync_task_to_calendar(
         )
         db.add(sync_row)
 
-    body = build_task_payload(task)
+    body = build_task_payload(task, language=active_lang)
     try:
         if sync_row.external_id:
             try:
@@ -491,6 +493,7 @@ async def retry_pending_pushes(
     succeeded = 0
     failed = 0
 
+    active_lang = await get_active_language(db)
     for row in rows:
         retried += 1
         if row.entity_type == "event" and row.event_id is not None:
@@ -516,7 +519,9 @@ async def retry_pending_pushes(
                 await db.commit()
                 succeeded += 1
                 continue
-            updated = await sync_task_to_calendar(db, task, provider=active_provider)
+            updated = await sync_task_to_calendar(
+                db, task, provider=active_provider, language=active_lang
+            )
             if updated is None or updated.sync_status == "synced":
                 succeeded += 1
             else:
@@ -607,6 +612,8 @@ async def pull_calendar_changes(
         await db.commit()
         raise
 
+    active_lang = await get_active_language(db)
+    untitled_fallback = get_calendar_untitled(active_lang)
     created = 0
     updated = 0
     deleted = 0
@@ -664,7 +671,7 @@ async def pull_calendar_changes(
         start_at, end_at, all_day = parsed_times
         seen_active_ext_ids.add(ext_id)
 
-        title = (item.get("summary") or "").strip() or "(Senza titolo)"
+        title = (item.get("summary") or "").strip() or untitled_fallback
         description = item.get("description") or None
         location = item.get("location") or None
         etag = item.get("etag")

@@ -1,4 +1,4 @@
-const CACHE_NAME = "mimir-shell-v6";
+const CACHE_NAME = "mimir-shell-v7";
 const DB_NAME = "mimir_offline_queue";
 const DB_VERSION = 1;
 const STORE_NAME = "pending_uploads";
@@ -132,7 +132,7 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", (event) => {
   let data = {
     title: "M.I.M.I.R.",
-    body: "Nuova notifica",
+    body: "New notification",
     url: "/",
     tag: "mimir-notification",
   };

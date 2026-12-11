@@ -38,9 +38,9 @@ def _is_uuid(value: str) -> bool:
 
 @mcp.tool()
 async def mimir_get_overview(days_ahead: int = 7) -> str:
-    """Restituisce una panoramica di Mimir per oggi e i prossimi giorni:
-    eventi in agenda, task aperti in scadenza (e scaduti), proposte in attesa in Inbox,
-    stato salute server e sincronizzazione Google Calendar.
+    """Return a M.I.M.I.R. overview for today and the next N days:
+    scheduled events, upcoming and overdue open tasks, pending Inbox proposals,
+    server health status, and Google Calendar sync status.
     """
     days = max(1, min(days_ahead, 90))
     tz = get_zone(_client.tz_name)
@@ -120,8 +120,8 @@ async def mimir_get_tasks(
     q: str | None = None,
     limit: int = 50,
 ) -> str:
-    """Lista e filtra task e liste di Mimir (spesa, casa, lavoro, generale).
-    Supporta date YYYY-MM-DD o ISO-8601 per due_before/due_after e has_due=true/false.
+    """List and filter M.I.M.I.R. tasks and lists (groceries, home, work, general).
+    Supports YYYY-MM-DD or ISO-8601 dates for due_before/due_after and has_due=true/false.
     """
     params = {
         "list_group": list_group,
@@ -143,9 +143,9 @@ async def mimir_get_agenda(
     include_past: bool = False,
     limit: int = 50,
 ) -> str:
-    """Restituisce gli eventi in agenda (inclusi quelli importati da Google Calendar).
-    Accetta date YYYY-MM-DD o ISO-8601. Se from_date è vuoto e include_past=False,
-    parte dall'inizio della giornata corrente.
+    """Return agenda events (including those synced from Google Calendar).
+    Accepts YYYY-MM-DD or ISO-8601 dates. If from_date is empty and include_past=False,
+    defaults to the start of the current local day.
     """
     tz = get_zone(_client.tz_name)
     effective_from = normalize_date_bound(from_date, is_end=False, tz_name=_client.tz_name)
@@ -168,8 +168,8 @@ async def mimir_get_agenda(
 
 @mcp.tool()
 async def mimir_get_person(query: str) -> str:
-    """Cerca una persona per nome, alias, relazione o UUID e restituisce scheda CRM,
-    eventi collegati, task collegati e record storici (regali fatti/idee, sfoghi, fatti).
+    """Search a person by name, alias, relation, or UUID and return CRM profile,
+    linked events, linked tasks, and historical records (gifts, rants, facts).
     """
     needle = query.strip()
     if not needle:
@@ -213,8 +213,8 @@ async def mimir_get_person(query: str) -> str:
 
 @mcp.tool()
 async def mimir_search(query: str, limit: int = 10) -> str:
-    """Ricerca globale unificata su tutto il database Mimir:
-    persone, eventi, task, idee e record (regali, sfoghi, fatti, note).
+    """Unified global search across the entire M.I.M.I.R. database:
+    people, events, tasks, ideas, and records (gifts, rants, facts, notes).
     """
     res = await _client.request(
         "GET",
@@ -231,7 +231,7 @@ async def mimir_get_ideas(
     tag: str | None = None,
     limit: int = 30,
 ) -> str:
-    """Lista e cerca idee salvate con valutazione critica AI (ai_critique) e next_steps."""
+    """List and search saved ideas with AI critique and actionable next steps."""
     ideas = await _client.request(
         "GET",
         "/api/ideas",
@@ -253,7 +253,7 @@ async def mimir_get_records(
     to_date: str | None = None,
     limit: int = 30,
 ) -> str:
-    """Lista e cerca record personali (gift_given, gift_idea, rant, fact, preference, note)."""
+    """List and search personal records (gift_given, gift_idea, rant, fact, preference, note)."""
     records = await _client.request(
         "GET",
         "/api/records",
@@ -270,7 +270,7 @@ async def mimir_get_records(
 
 @mcp.tool()
 async def mimir_get_inbox(status: str = "pending", limit: int = 30) -> str:
-    """Mostra le proposte e gli alert fermi nella Inbox di revisione di Mimir."""
+    """Show proposals and alerts queued in M.I.M.I.R.'s review Inbox."""
     items = await _client.request(
         "GET",
         "/api/staging",
@@ -282,14 +282,14 @@ async def mimir_get_inbox(status: str = "pending", limit: int = 30) -> str:
 @mcp.tool()
 async def mimir_add_task(
     title: str,
-    list_group: str = "generale",
+    list_group: str = "general",
     due_at: str | None = None,
     priority: int = 0,
     notes: str | None = None,
     person_id: str | None = None,
 ) -> str:
-    """Crea un nuovo task su Mimir (sincronizzato con Google Calendar se ha due_at).
-    list_group: spesa | casa | lavoro | generale. due_at accetta YYYY-MM-DD o ISO-8601.
+    """Create a new task on M.I.M.I.R. (synced to Google Calendar when due_at is set).
+    list_group: groceries | home | work | general. due_at accepts YYYY-MM-DD or ISO-8601.
     """
     payload: dict[str, Any] = {
         "title": title.strip(),
@@ -309,7 +309,7 @@ async def mimir_add_task(
 
 @mcp.tool()
 async def mimir_complete_task(task_id: str, is_completed: bool = True) -> str:
-    """Marca un task come completato (o lo riapre con is_completed=False)."""
+    """Mark a task as completed (or reopen it with is_completed=False)."""
     updated = await _client.request(
         "PATCH",
         f"/api/tasks/{task_id.strip()}",

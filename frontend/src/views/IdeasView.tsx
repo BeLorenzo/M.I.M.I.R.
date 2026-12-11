@@ -2,18 +2,14 @@ import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Edit3, Flame, Lightbulb, Plus, Search, Trash2 } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
+import { useI18n } from "../i18n/I18nContext";
 import { api } from "../lib/api";
 import type { IdeaItem, IdeaStatus } from "../types/api";
 
-const STATUS_TABS: Array<{ id: "all" | IdeaStatus; label: string }> = [
-  { id: "all", label: "Tutte" },
-  { id: "active", label: "Attive" },
-  { id: "parked", label: "Parcheggiate" },
-  { id: "done", label: "Fatte" },
-  { id: "dropped", label: "Scartate" },
-];
+const STATUS_IDS: Array<"all" | IdeaStatus> = ["all", "active", "parked", "done", "dropped"];
 
 export function IdeasView() {
+  const { t, ideaStatusLabel } = useI18n();
   const queryClient = useQueryClient();
   const [searchQ, setSearchQ] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | IdeaStatus>("active");
@@ -108,23 +104,23 @@ export function IdeasView() {
   const ideas = ideasQuery.data ?? [];
 
   return (
-    <div className="space-y-5 pb-28 md:pb-6">
+    <div className="space-y-5 pb-32 md:pb-6">
       <div className="flex items-center gap-2.5">
         <Lightbulb className="h-5 w-5 text-[var(--mimir-accent)]" />
         <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
-          Idee &amp; Filtro Anti-Fuffa
+          {t("ideas_title")}
         </h1>
       </div>
 
-      {/* Thumb-First Dock (Search + Nuova idea) */}
+      {/* Thumb-First Dock (Search + New idea) */}
       <div className="mimir-dock fixed inset-x-0 bottom-0 z-20 px-3.5 pt-2.5 md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <div className="mx-auto flex max-w-5xl items-center gap-2 md:justify-between">
           <search className="relative flex-1 md:max-w-sm">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mimir-muted)]" />
             <input
               type="search"
-              aria-label="Cerca idee"
-              placeholder="Cerca nelle idee (FTS italiano)..."
+              aria-label={t("ideas_searchAria")}
+              placeholder={t("ideas_searchPlaceholder")}
               value={searchQ}
               onChange={(e) => setSearchQ(e.target.value)}
               className="mimir-input min-h-11 w-full rounded-xl pl-10 pr-3.5 text-sm"
@@ -137,27 +133,27 @@ export function IdeasView() {
             className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:px-4"
           >
             <Plus className="h-4 w-4" />
-            <span>Nuova idea</span>
+            <span>{t("ideas_newIdea")}</span>
           </button>
         </div>
       </div>
 
       {/* Minimal Hairline Status Tabs */}
       <div className="flex items-center gap-1 overflow-x-auto border-b border-[var(--mimir-border)]">
-        {STATUS_TABS.map((tab) => {
-          const active = statusFilter === tab.id;
+        {STATUS_IDS.map((tabId) => {
+          const active = statusFilter === tabId;
           return (
             <button
-              key={tab.id}
+              key={tabId}
               type="button"
-              onClick={() => setStatusFilter(tab.id)}
+              onClick={() => setStatusFilter(tabId)}
               className={`relative min-h-11 shrink-0 px-3.5 text-xs font-semibold transition-colors ${
                 active
                   ? "text-[var(--mimir-accent)]"
                   : "text-[var(--mimir-muted)] hover:text-[var(--mimir-text)]"
               }`}
             >
-              <span>{tab.label}</span>
+              <span>{tabId === "all" ? t("ideas_statusAll") : ideaStatusLabel(tabId)}</span>
               {active ? (
                 <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--mimir-accent)]" />
               ) : null}
@@ -167,10 +163,10 @@ export function IdeasView() {
       </div>
 
       {ideasQuery.isLoading ? (
-        <p className="text-sm text-[var(--mimir-muted)]">Caricamento idee...</p>
+        <p className="text-sm text-[var(--mimir-muted)]">{t("ideas_loading")}</p>
       ) : ideas.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-10 text-center text-sm text-[var(--mimir-muted)]">
-          Nessuna idea trovata.
+          {t("ideas_empty")}
         </div>
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
@@ -193,7 +189,7 @@ export function IdeasView() {
                     <button
                       type="button"
                       onClick={() => openEdit(idea)}
-                      aria-label={`Modifica ${idea.title}`}
+                      aria-label={t("common_editItemAria", { title: idea.title })}
                       className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
                     >
                       <Edit3 className="h-4 w-4" />
@@ -201,7 +197,7 @@ export function IdeasView() {
                     <button
                       type="button"
                       onClick={() => deleteMutation.mutate(idea.id)}
-                      aria-label={`Elimina ${idea.title}`}
+                      aria-label={t("common_deleteItemAria", { title: idea.title })}
                       className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:text-[var(--mimir-danger)]"
                     >
                       <Trash2 className="h-4 w-4" />
@@ -219,7 +215,7 @@ export function IdeasView() {
                   <div className="rounded-r-xl border-l-2 border-[var(--mimir-accent)] bg-[var(--mimir-well)] px-4 py-3">
                     <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--mimir-accent)]">
                       <Flame className="h-3.5 w-3.5" />
-                      <span>Valutazione Critica AI</span>
+                      <span>{t("ideas_aiCritiqueTitle")}</span>
                     </div>
                     <p className="text-sm leading-relaxed text-[var(--mimir-text)]">
                       {idea.ai_critique}
@@ -230,7 +226,7 @@ export function IdeasView() {
                 {idea.next_steps && idea.next_steps.length > 0 ? (
                   <div>
                     <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--mimir-muted)]">
-                      Prossimi passi concreti
+                      {t("ideas_nextStepsTitle")}
                     </p>
                     <ul className="space-y-1.5 text-sm">
                       {idea.next_steps.map((step, i) => (
@@ -260,7 +256,7 @@ export function IdeasView() {
                 </div>
 
                 <select
-                  aria-label={`Stato idea ${idea.title}`}
+                  aria-label={t("ideas_statusAria", { title: idea.title })}
                   value={idea.status}
                   onChange={(e) =>
                     statusMutation.mutate({
@@ -270,10 +266,10 @@ export function IdeasView() {
                   }
                   className="mimir-input font-tabular min-h-10 rounded-xl px-2.5 text-xs font-semibold"
                 >
-                  <option value="active">active</option>
-                  <option value="parked">parked</option>
-                  <option value="done">done</option>
-                  <option value="dropped">dropped</option>
+                  <option value="active">{ideaStatusLabel("active")}</option>
+                  <option value="parked">{ideaStatusLabel("parked")}</option>
+                  <option value="done">{ideaStatusLabel("done")}</option>
+                  <option value="dropped">{ideaStatusLabel("dropped")}</option>
                 </select>
               </div>
             </article>
@@ -284,12 +280,12 @@ export function IdeasView() {
       <ModalDialog
         open={modalOpen}
         onClose={() => setModalOpen(false)}
-        title={editing ? "Modifica Idea" : "Nuova Idea"}
+        title={editing ? t("ideas_editIdea") : t("ideas_newIdea")}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="idea-title" className="mb-1 block text-sm font-medium">
-              Titolo
+              {t("inbox_titleLabel")}
             </label>
             <input
               id="idea-title"
@@ -303,7 +299,7 @@ export function IdeasView() {
           </div>
           <div>
             <label htmlFor="idea-summary" className="mb-1 block text-sm font-medium">
-              Riassunto
+              {t("ideas_summary")}
             </label>
             <input
               id="idea-summary"
@@ -315,7 +311,7 @@ export function IdeasView() {
           </div>
           <div>
             <label htmlFor="idea-details" className="mb-1 block text-sm font-medium">
-              Dettagli
+              {t("ideas_details")}
             </label>
             <textarea
               id="idea-details"
@@ -327,7 +323,7 @@ export function IdeasView() {
           </div>
           <div>
             <label htmlFor="idea-critique" className="mb-1 block text-sm font-medium">
-              Valutazione critica
+              {t("ideas_critiqueField")}
             </label>
             <textarea
               id="idea-critique"
@@ -339,7 +335,7 @@ export function IdeasView() {
           </div>
           <div>
             <label htmlFor="idea-steps" className="mb-1 block text-sm font-medium">
-              Prossimi passi (uno per riga)
+              {t("ideas_nextStepsField")}
             </label>
             <textarea
               id="idea-steps"
@@ -352,7 +348,7 @@ export function IdeasView() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor="idea-tags" className="mb-1 block text-sm font-medium">
-                Tag (separati da virgola)
+                {t("ideas_tagsComma")}
               </label>
               <input
                 id="idea-tags"
@@ -364,7 +360,7 @@ export function IdeasView() {
             </div>
             <div>
               <label htmlFor="idea-status" className="mb-1 block text-sm font-medium">
-                Stato
+                {t("ideas_statusLabel")}
               </label>
               <select
                 id="idea-status"
@@ -372,10 +368,10 @@ export function IdeasView() {
                 onChange={(e) => setStatus(e.target.value as IdeaStatus)}
                 className="mimir-input min-h-12 w-full rounded-xl px-3"
               >
-                <option value="active">active</option>
-                <option value="parked">parked</option>
-                <option value="done">done</option>
-                <option value="dropped">dropped</option>
+                <option value="active">{ideaStatusLabel("active")}</option>
+                <option value="parked">{ideaStatusLabel("parked")}</option>
+                <option value="done">{ideaStatusLabel("done")}</option>
+                <option value="dropped">{ideaStatusLabel("dropped")}</option>
               </select>
             </div>
           </div>
@@ -385,14 +381,14 @@ export function IdeasView() {
               onClick={() => setModalOpen(false)}
               className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold hover:bg-[var(--mimir-surface-2)]"
             >
-              Annulla
+              {t("common_cancel")}
             </button>
             <button
               type="submit"
               disabled={saveMutation.isPending}
               className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
             >
-              Salva
+              {t("common_save")}
             </button>
           </div>
         </form>

@@ -77,6 +77,7 @@ class FakeGeminiProvider:
         mime_type: str,
         recorded_at_iso: str,
         people_directory: list[dict[str, Any]],
+        language: str = "en",
     ) -> tuple[Step1Extraction, TokenUsageStep]:
         assert audio_path.exists()
         assert mime_type == "audio/ogg"
@@ -115,7 +116,7 @@ class FakeGeminiProvider:
                 ExtractedTask(
                     temp_id="task_1",
                     title="Compra il pane",
-                    list_group="spesa",
+                    list_group="groceries",
                     priority=0,
                 )
             ],
@@ -195,6 +196,7 @@ class FakeGeminiProvider:
         self,
         extraction: Step1Extraction,
         local_context: dict[str, Any],
+        language: str = "en",
     ) -> tuple[Step2Decision, TokenUsageStep]:
         self.captured_context = local_context
 
@@ -243,7 +245,7 @@ class FakeGeminiProvider:
                     source_temp_id="task_1",
                     routing="auto_commit",
                     title="Compra il pane",
-                    list_group="spesa",
+                    list_group="groceries",
                     priority=0,
                 )
             ],
@@ -420,7 +422,7 @@ async def test_pipeline_e2e_smart_routing_undo_and_inbox(
         assert processed.token_usage["cost_usd_est"] > 0
 
     # 4. Verify auto-commits (pane + idea) and guardrailed Inbox items
-    tasks = (await auth_client.get("/api/tasks", params={"list_group": "spesa"})).json()
+    tasks = (await auth_client.get("/api/tasks", params={"list_group": "groceries"})).json()
     assert len(tasks) == 1
     assert tasks[0]["title"] == "Compra il pane"
     assert tasks[0]["has_embedding"] is True
@@ -591,7 +593,7 @@ async def test_approve_all_resolves_newly_created_people_links(
                     action="create",
                     proposed_data={
                         "title": "Estrarre SIM di Sonia",
-                        "list_group": "casa",
+                        "list_group": "home",
                         "priority": 1,
                         "person_id": None,
                         "person_name": "Sonia",
@@ -660,7 +662,7 @@ async def test_local_context_includes_open_manual_and_pending_tasks_and_pending_
         json={
             "title": "Spostare la macchina in garage",
             "notes": "Parcheggiata fuori stamattina",
-            "list_group": "casa",
+            "list_group": "home",
             "due_at": tomorrow.isoformat(),
         },
     )
@@ -670,7 +672,7 @@ async def test_local_context_includes_open_manual_and_pending_tasks_and_pending_
         "/api/tasks",
         json={
             "title": "Task gia completato",
-            "list_group": "casa",
+            "list_group": "home",
             "is_completed": True,
         },
     )
@@ -692,7 +694,7 @@ async def test_local_context_includes_open_manual_and_pending_tasks_and_pending_
                     proposed_data={
                         "title": "Comprare pile",
                         "notes": "Stilo AA",
-                        "list_group": "spesa",
+                        "list_group": "groceries",
                         "due_at": None,
                     },
                     status="pending",
@@ -721,7 +723,7 @@ async def test_local_context_includes_open_manual_and_pending_tasks_and_pending_
             ExtractedTask(
                 temp_id="task_1",
                 title="Portar via la macchina da fuori",
-                list_group="casa",
+                list_group="home",
             )
         ],
         events=[
@@ -783,7 +785,7 @@ def test_step2_payload_excludes_transcript_and_uses_low_thinking() -> None:
             ExtractedTask(
                 temp_id="task_1",
                 title="Spostare la macchina",
-                list_group="casa",
+                list_group="home",
             )
         ],
     )

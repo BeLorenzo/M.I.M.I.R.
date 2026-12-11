@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, Lock } from "lucide-react";
+import { Eye, EyeOff, Globe, Lock } from "lucide-react";
+import { useI18n } from "../i18n/I18nContext";
+import { LANGUAGE_OPTIONS } from "../i18n/types";
+import type { LanguageCode } from "../types/api";
 
 interface LoginViewProps {
   isOnline: boolean;
@@ -7,6 +10,7 @@ interface LoginViewProps {
 }
 
 export function LoginView({ isOnline, onLogin }: LoginViewProps) {
+  const { lang, setLang, t } = useI18n();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -20,7 +24,7 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
     try {
       await onLogin(password);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Credenziali non valide");
+      setError(err instanceof Error ? err.message : t("auth_invalidCredentials"));
     } finally {
       setSubmitting(false);
     }
@@ -36,7 +40,7 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
               <h1 className="font-display text-2xl leading-tight tracking-wide text-[var(--mimir-text)]">
                 M.I.M.I.R.
               </h1>
-              <p className="text-xs text-[var(--mimir-muted)]">Personal Memory Hub</p>
+              <p className="text-xs text-[var(--mimir-muted)]">{t("auth_subtitle")}</p>
             </div>
           </div>
 
@@ -53,14 +57,14 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
                   : "bg-[var(--mimir-danger)]"
               }`}
             />
-            {isOnline ? "Casa Online" : "Casa Offline"}
+            {isOnline ? t("nav_onlineShort") : t("nav_offlineShort")}
           </span>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="mimir-password" className="block text-sm font-medium">
-              Password o PIN personale
+              {t("auth_passwordLabel")}
             </label>
             <div className="relative flex items-center">
               <Lock className="pointer-events-none absolute left-3.5 h-4 w-4 text-[var(--mimir-muted)]" />
@@ -76,13 +80,13 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
                   setPassword(e.target.value);
                   if (error) setError(null);
                 }}
-                placeholder="Inserisci password..."
+                placeholder={t("auth_passwordPlaceholder")}
                 className="mimir-input min-h-12 w-full rounded-xl pl-10 pr-12"
               />
               <button
                 type="button"
                 aria-pressed={showPassword}
-                aria-label={showPassword ? "Nascondi password" : "Mostra password"}
+                aria-label={showPassword ? t("auth_hidePassword") : t("auth_showPassword")}
                 onClick={() => setShowPassword((v) => !v)}
                 className="absolute right-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--mimir-muted)] transition hover:text-[var(--mimir-text)]"
               >
@@ -90,6 +94,12 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
               </button>
             </div>
           </div>
+
+          {!isOnline ? (
+            <p className="rounded-lg border-l-2 border-[var(--mimir-warning)] bg-[var(--mimir-warning-soft)] px-3 py-2 text-xs text-[var(--mimir-warning)]">
+              {t("auth_offlineWarning")}
+            </p>
+          ) : null}
 
           {error ? (
             <p
@@ -106,9 +116,29 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
             disabled={submitting || !isOnline}
             className="min-h-12 w-full rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {submitting ? "Accesso in corso..." : isOnline ? "Entra" : "Raspberry non raggiungibile"}
+            {submitting
+              ? t("auth_signingIn")
+              : isOnline
+                ? t("auth_signIn")
+                : t("nav_offlineShort")}
           </button>
         </form>
+
+        <div className="mt-5 flex items-center justify-end gap-2 border-t border-[var(--mimir-border-subtle)] pt-3">
+          <Globe className="h-3.5 w-3.5 text-[var(--mimir-muted)]" aria-hidden="true" />
+          <select
+            aria-label={t("personalize_langTitle")}
+            value={lang}
+            onChange={(e) => setLang(e.target.value as LanguageCode)}
+            className="mimir-input min-h-9 rounded-lg px-2.5 text-xs"
+          >
+            {LANGUAGE_OPTIONS.map((opt) => (
+              <option key={opt.code} value={opt.code}>
+                {opt.nativeName}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
     </div>
   );

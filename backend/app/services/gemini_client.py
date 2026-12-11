@@ -10,6 +10,7 @@ from google.genai import types
 
 from app.config import settings
 from app.schemas.pipeline import Step1Extraction, Step2Decision, TokenUsageStep
+from app.services.i18n import LANGUAGE_NAMES, normalize_language
 
 # Paid Tier rates in USD per 1M tokens (Gemini API 2026)
 _MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
@@ -19,53 +20,68 @@ _MODEL_PRICING_PER_1M: dict[str, tuple[float, float]] = {
     "gemini-embedding-2": (0.20, 0.0),
 }
 
-STEP1_SYSTEM_PROMPT = """Sei M.I.M.I.R., l'assistente personale vocale dell'utente. Parli e scrivi in italiano naturale, diretto e senza fronzoli.
-Ascolta direttamente l'audio originale (cogliendo parole, sarcasmo, tono emotivo e livello di frustrazione/rabbia) ed estrai JSON strutturato rigoroso.
 
-Regole fondamentali:
-1. `transcript`: trascrizione fedele e integrale di ciò che viene detto nell'audio (in italiano).
-2. `summary`: riassunto sintetico di 2-3 frasi rigorosamente fedele ai fatti e ai ruoli detti nell'audio (non parafrasare o cambiare parole specifiche, ad esempio non sostituire "capi" con "colleghi").
-3. Timestamp, date e differenza `events` vs `tasks`: risolvi sempre i riferimenti relativi ("oggi", "domani", "venerdì prossimo", "tra due ore", "entro questa domenica", "entro settimana prossima", "entro fine mese") usando `recorded_at` nel fuso orario `Europe/Rome` (+01:00/+02:00).
-   - `events`: appuntamenti o impegni con giorno e slot orario in agenda (es. "dentista giovedì alle 15", "cena con Marco venerdì"). Fornisci sempre `start_at` e `end_at` ISO-8601 con offset (se non è specificata la durata, assumi 1 ora).
-   - `tasks` con scadenza (`due_at`): cose da fare o commissioni anche quando hanno un vincolo temporale (es. "devo prenotare il parrucchiere entro settimana prossima", "entro questa domenica devo riparare il lavandino", "domani devo spostare la macchina"). Non trasformare un task con scadenza in un `event`, ma compila SEMPRE `due_at` ISO-8601 con offset `Europe/Rome`.
-4. Rubrica persone (`people_directory`): confronta ogni persona citata con la rubrica fornita.
-   - Se trovi una corrispondenza univoca per nome o alias/relazione ("mamma" -> Maria Rossi), imposta `matched_person_id` e `is_new_person=false`.
-   - Se ci sono più omonimi possibili (es. due "Marco"), lascia `matched_person_id=null`, elenca gli ID candidati in `candidate_person_ids` e `is_new_person=false`.
-   - Se la persona non esiste in rubrica, imposta `matched_person_id=null`, `is_new_person=true`.
-5. `tasks`: classifica in `list_group` tra `spesa`, `casa`, `lavoro`, `generale`. Usa `priority` 0 (normale), 1 (media), 2 (alta). Risolvi `due_at` così:
-   - se è specificata un'ora precisa (es. "entro domani alle 18"), usa quell'ora;
-   - se è indicato solo un giorno o una finestra senza ora, imposta `23:59:00` del giorno limite (es. "oggi"/"entro oggi" -> oggi 23:59:00; "domani"/"entro domani" -> domani 23:59:00; "entro questa domenica"/"entro fine settimana" -> domenica della settimana corrente 23:59:00; "entro settimana prossima"/"settimana prossima" -> domenica della prossima settimana 23:59:00; "entro fine mese" -> ultimo giorno del mese corrente 23:59:00);
-   - se non c'è alcun riferimento temporale, lascia `due_at=null`.
-6. `ideas` (Filtro Anti-Fuffa):
-   - In `ai_critique` dai una valutazione schietta, concreta e senza adulazione (punti di forza reali, falle evidenti, fattibilità tecnica/economica/temporale).
-   - In `next_steps` proponi 2-3 micro-azioni pratiche e verificabili.
-7. `records`:
-   - `gift_given` / `gift_idea`: compila `gift_details` (`item`, `occasion`, `price_eur`, `notes`) e collega il destinatario in `mentioned_people` con `role="recipient"`.
-   - `rant` (Modalità Sfogo — Verbale Lucido): trasforma sfoghi, insulti o frustrazione in un verbale oggettivo e lucido di 1-2 frasi in `summary` (es. "Accumulo ripetuto di ritardi non avvisati da parte di..."). Stima `anger_level` (1-5) valutando SIA il contenuto SIA il tono della voce, imposta `is_recurring_hint` se emergono episodi passati e proponi un `cool_down_action` concreto a mente fredda.
-   - `fact` / `preference` / `note`: informazioni durevoli su persone o contesti.
-8. Usa `temp_id` univoci per ogni item (`ev_1`, `task_1`, `idea_1`, `rec_1`, ...)."""
+def build_step1_system_prompt(language: str = "en") -> str:
+    """Build Step 1 audio understanding prompt targeting the active user language."""
+    lang = normalize_language(language)
+    target_lang = LANGUAGE_NAMES.get(lang, "English")
+    return f"""You are M.I.M.I.R., the user's personal voice assistant. You speak and write in natural, direct, no-fluff {target_lang} (language code: {lang}).
+Listen directly to the original audio (capturing words, sarcasm, emotional tone, and frustration/anger level) and extract strict structured JSON.
 
-STEP2_SYSTEM_PROMPT = """Sei il modulo di Cross-Check e Smart Routing di M.I.M.I.R.
-Ricevi l'estrazione grezza (Step 1) e il contesto reale dal database locale Postgres (`local_context`: schede persone, ultimi 15 record per persona, record semanticamente simili, sfoghi passati, eventi calendario nella finestra +-3h, `open_tasks` con tutti i task aperti e pending in Inbox completi di titolo/note/scadenza, `similar_tasks`, `similar_ideas`).
+Core rules:
+1. `transcript`: faithful, complete transcription of what is spoken in the audio, rendered in {target_lang} (if the audio is already in {target_lang}, keep it verbatim; if spoken in another language, provide a faithful rendering in {target_lang} preserving nuance and intent).
+2. `summary`: concise 2-3 sentence summary in {target_lang} strictly faithful to the facts and roles mentioned in the audio (never swap or distort specific roles, e.g. do not turn "bosses" into "colleagues").
+3. Timestamps, dates, and `events` vs `tasks`: always resolve relative references ("today", "tomorrow", "next Friday", "in two hours", "by Sunday", "by next week", "by end of month", and equivalents in any language) using `recorded_at` in the provided `timezone`.
+   - `events`: calendar appointments or meetings with a day and time slot (e.g., "dentist Thursday at 3pm", "dinner with Marco on Friday"). Always provide ISO-8601 `start_at` and `end_at` with timezone offset (default duration 1 hour if unspecified).
+   - `tasks` with deadlines (`due_at`): action items or errands even when they have a time constraint (e.g., "need to book haircut by next week", "fix the sink by Sunday", "move the car tomorrow"). Never turn a deadline task into an `event`; always fill `due_at` ISO-8601 with timezone offset.
+4. People directory (`people_directory`): match every mentioned person against the provided directory.
+   - If you find an unambiguous match by name or alias/relation ("mom" -> Maria Rossi), set `matched_person_id` and `is_new_person=false`.
+   - If multiple homonyms match (e.g., two "Marco"), leave `matched_person_id=null`, list candidate IDs in `candidate_person_ids`, and set `is_new_person=false`.
+   - If the person does not exist in the directory, set `matched_person_id=null`, `is_new_person=true`.
+5. `tasks`: write `title` and `notes` in {target_lang}. Classify `list_group` strictly using the canonical keys `groceries`, `home`, `work`, or `general`. Use `priority` 0 (normal), 1 (medium), 2 (high). Resolve `due_at` as:
+   - if a specific time is given (e.g., "by tomorrow at 6pm"), use that exact time;
+   - if only a day or window is given without a time, set `23:59:00` of the boundary day ("today" -> today 23:59:00; "tomorrow" -> tomorrow 23:59:00; "this Sunday"/"end of week" -> this Sunday 23:59:00; "next week" -> next week's Sunday 23:59:00; "end of month" -> last day of current month 23:59:00);
+   - if there is no time reference, leave `due_at=null`.
+6. `ideas` (Anti-Fluff Filter) — write all fields in {target_lang}:
+   - In `ai_critique`, give a blunt, practical assessment with zero flattery (real strengths, obvious flaws, technical/financial/time feasibility).
+   - In `next_steps`, propose 2-3 concrete, verifiable micro-actions.
+7. `records` — write `title`, `summary`, `tags`, `gift_details`, and `rant_details` in {target_lang}:
+   - `gift_given` / `gift_idea`: fill `gift_details` (`item`, `occasion`, `price_eur`, `notes`) and link the recipient in `mentioned_people` with `role="recipient"`.
+   - `rant` (Vent Mode — Lucid Log): distill vents, insults, or frustration into an objective, clear 1-2 sentence factual log in `summary`. Estimate `anger_level` (1-5) from BOTH content AND vocal tone, set `is_recurring_hint` if past episodes are referenced, and propose a concrete `cool_down_action`.
+   - `fact` / `preference` / `note`: durable facts about people or contexts.
+8. Use unique `temp_id` values for each item (`ev_1`, `task_1`, `idea_1`, `rec_1`, ...)."""
 
-Il tuo compito è produrre `Step2Decision`:
-1. Verifica ogni persona citata:
-   - Se `is_new_person=true` -> aggiungi in `people` con `action="create"`. Se viene citata con un ruolo familiare (es. `relation="madre"`, `"padre"`, `"nonna"`, `"zia"`), inserisci in `aliases` i termini naturali usati parlando (es. `["Mamma", "Mia madre"]` per `madre`). Lascia `sentiment=null` se l'utente non esprime un giudizio emotivo chiaro (non mettere `0` di default).
-   - Se ambigua (`candidate_person_ids` > 1 o nome ambiguo rispetto al contesto) -> aggiungi in `people` con `action="update"` o `"merge_person"` e alert `ambiguous_person`.
-   - Se emergono cambi evidenti di sentiment o note importanti su una persona esistente -> puoi proporre `action="update"` con `target_person_id` e alert `sentiment_update`.
-   - Se un `task` riguarda una persona nuova o non ancora risolta in rubrica, compila sempre `person_name` (con `person_id=null`) così verrà collegato automaticamente all'approvazione.
-2. Cross-check e generazione `alerts` espliciti:
-   - `duplicate_gift`: se l'utente vuole regalare qualcosa (es. profumo) e in `local_context` quella persona ha già ricevuto o ha in lista un regalo uguale o della stessa categoria (es. "Chanel N°5"). Cita il record precedente nel messaggio e imposta `related_id`.
-   - `calendar_conflict`: se un evento estratto si sovrappone o è troppo vicino a un evento diverso già presente in `local_context.overlapping_events` (inclusi quelli da Google Calendar o pending in Inbox). Se invece è chiaramente lo stesso appuntamento già segnato (anche descritto con parole diverse), usa `duplicate_item` citando l'evento esistente e impostando `related_id`.
-   - `recurring_rant`: se un `rant` riguarda una persona che ha già altri `rant` recenti in `local_context`.
-   - `duplicate_item`: confronta ogni `task` estratto sia con `local_context.open_tasks` sia con `local_context.similar_tasks` (leggendo `title`, `notes` e `due_at`): genera `duplicate_item` (con `severity="warning"`, citando il task esistente e impostando `related_id`) ogniqualvolta rappresenta la stessa azione o obiettivo concreto già aperto, anche se espresso con parole completamente diverse (es. "portar via la macchina parcheggiata fuori" vs "mettere la macchina in garage"). Fai lo stesso per idee semanticamente equivalenti in `local_context.similar_ideas` e per eventi ripetuti in `local_context.overlapping_events`.
-   - `ambiguous_person`: se non è chiaro a quale persona esistente si riferisca un elemento.
-3. Regole ferree di routing:
-   - `events`: imposta SEMPRE `routing="needs_review"`.
+
+def build_step2_system_prompt(language: str = "en") -> str:
+    """Build Step 2 cross-check & routing prompt targeting the active user language."""
+    lang = normalize_language(language)
+    target_lang = LANGUAGE_NAMES.get(lang, "English")
+    return f"""You are M.I.M.I.R.'s Cross-Check and Smart Routing module. Write all natural-language messages (`alerts.message`, `aliases`, `notes`, `sentiment_note`, updated titles/summaries) in {target_lang} (language code: {lang}).
+You receive the raw extraction (Step 1) and real context from the local Postgres database (`local_context`: people profiles, last 15 records per person, semantically similar records, past rants, calendar events in the +-3h window, `open_tasks` with all open and pending Inbox tasks complete with title/notes/due_at, `similar_tasks`, `similar_ideas`).
+
+Your job is to produce `Step2Decision`:
+1. Verify every mentioned person:
+   - If `is_new_person=true` -> add to `people` with `action="create"`. If mentioned by a family role, include natural spoken aliases in `aliases` in {target_lang}. Leave `sentiment=null` unless the user expressed a clear emotional judgment (do not default to `0`).
+   - If ambiguous (`candidate_person_ids` > 1 or ambiguous name in context) -> add to `people` with `action="update"` or `"merge_person"` and alert `ambiguous_person`.
+   - If clear sentiment shifts or important new notes emerge for an existing person -> propose `action="update"` with `target_person_id` and alert `sentiment_update`.
+   - If a `task` involves a new or unresolved person, always fill `person_name` (with `person_id=null`) so it links automatically upon approval.
+2. Cross-check and generate explicit `alerts` (with `message` in {target_lang}):
+   - `duplicate_gift`: if the user plans a gift (e.g., perfume) and `local_context` shows that person already received or has a matching/same-category gift (e.g., "Chanel N°5"). Cite the previous record in `message` and set `related_id`.
+   - `calendar_conflict`: if an extracted event overlaps or sits too close to a different event in `local_context.overlapping_events` (including Google Calendar or pending Inbox items). If it is clearly the same appointment already logged (even worded differently), use `duplicate_item` citing the existing event and setting `related_id`.
+   - `recurring_rant`: if a `rant` targets a person who already has recent `rant` records in `local_context`.
+   - `duplicate_item`: compare every extracted `task` against both `local_context.open_tasks` and `local_context.similar_tasks` (reading `title`, `notes`, and `due_at`): emit `duplicate_item` (`severity="warning"`, citing the existing task and setting `related_id`) whenever it represents the same concrete action or goal already open, even if phrased completely differently. Do the same for semantically equivalent ideas in `local_context.similar_ideas` and duplicate events in `local_context.overlapping_events`.
+   - `ambiguous_person`: whenever the referenced existing person is unclear.
+3. Strict routing rules:
+   - `events`: ALWAYS set `routing="needs_review"`.
    - `tasks`, `ideas`, `records`:
-     - `routing="auto_commit"` SOLO SE non ci sono alert (`alerts == []`) E ogni eventuale persona collegata è risolta in modo univoco con `person_id` certo (oppure nessuna persona è collegata).
-     - `routing="needs_review"` se c'è almeno un alert OPPURE una persona nuova/ambigua/non risolta.
-4. Copia `source_temp_id` esattamente da Step 1 per ogni evento, task, idea e record, e preserva sempre `due_at` estratto da Step 1 su ogni `task` (non azzerarlo a `null`)."""
+     - `routing="auto_commit"` ONLY IF `alerts == []` AND every linked person is unambiguously resolved with a valid `person_id` (or no person is linked).
+     - `routing="needs_review"` if there is at least one alert OR a new/ambiguous/unresolved person.
+   - Always keep `tasks.list_group` strictly as one of `groceries`, `home`, `work`, `general`.
+4. Copy `source_temp_id` verbatim from Step 1 for every event, task, idea, and record, and always preserve `due_at` extracted by Step 1 on every `task` (never clear it to `null`)."""
+
+
+STEP1_SYSTEM_PROMPT = build_step1_system_prompt("en")
+STEP2_SYSTEM_PROMPT = build_step2_system_prompt("en")
 
 
 def _l2_normalize(vec: list[float]) -> list[float]:
@@ -112,6 +128,7 @@ class GeminiProvider(Protocol):
         mime_type: str,
         recorded_at_iso: str,
         people_directory: list[dict[str, Any]],
+        language: str = "en",
     ) -> tuple[Step1Extraction, TokenUsageStep]: ...
 
     async def embed_texts(self, texts: list[str]) -> tuple[list[list[float]], TokenUsageStep]: ...
@@ -120,6 +137,7 @@ class GeminiProvider(Protocol):
         self,
         extraction: Step1Extraction,
         local_context: dict[str, Any],
+        language: str = "en",
     ) -> tuple[Step2Decision, TokenUsageStep]: ...
 
 
@@ -150,6 +168,7 @@ class RealGeminiProvider:
         mime_type: str,
         recorded_at_iso: str,
         people_directory: list[dict[str, Any]],
+        language: str = "en",
     ) -> tuple[Step1Extraction, TokenUsageStep]:
         uploaded = self._client.files.upload(
             file=str(audio_path),
@@ -161,18 +180,20 @@ class RealGeminiProvider:
             if state_val == "FAILED":
                 raise RuntimeError(f"Gemini Files API failed processing {uploaded.name}")
 
+            lang = normalize_language(language)
             context_payload = {
                 "recorded_at": recorded_at_iso,
                 "timezone": settings.tz,
+                "target_language": lang,
                 "people_directory": people_directory,
             }
             user_prompt = (
-                "Analizza il seguente messaggio vocale ed estrai tutto in JSON secondo lo schema.\n"
-                f"Contesto temporale e rubrica:\n{json.dumps(context_payload, ensure_ascii=False)}"
+                "Analyze the following voice recording and extract everything as JSON matching the schema.\n"
+                f"Temporal context and people directory:\n{json.dumps(context_payload, ensure_ascii=False)}"
             )
             create_kwargs: dict[str, Any] = {
                 "model": settings.gemini_step1_model,
-                "system_instruction": STEP1_SYSTEM_PROMPT,
+                "system_instruction": build_step1_system_prompt(lang),
                 "input": [
                     {"type": "text", "text": user_prompt},
                     {
@@ -210,6 +231,7 @@ class RealGeminiProvider:
         mime_type: str,
         recorded_at_iso: str,
         people_directory: list[dict[str, Any]],
+        language: str = "en",
     ) -> tuple[Step1Extraction, TokenUsageStep]:
         return await asyncio.to_thread(
             self._extract_audio_sync,
@@ -217,6 +239,7 @@ class RealGeminiProvider:
             mime_type,
             recorded_at_iso,
             people_directory,
+            language,
         )
 
     def _embed_texts_sync(self, texts: list[str]) -> tuple[list[list[float]], TokenUsageStep]:
@@ -244,17 +267,20 @@ class RealGeminiProvider:
         self,
         extraction: Step1Extraction,
         local_context: dict[str, Any],
+        language: str = "en",
     ) -> tuple[Step2Decision, TokenUsageStep]:
+        lang = normalize_language(language)
         payload = {
+            "target_language": lang,
             "step1_extraction": extraction.model_dump(mode="json", exclude={"transcript"}),
             "local_context": local_context,
         }
         create_kwargs: dict[str, Any] = {
             "model": settings.gemini_step2_model,
-            "system_instruction": STEP2_SYSTEM_PROMPT,
+            "system_instruction": build_step2_system_prompt(lang),
             "input": (
-                "Esegui il cross-check tra l'estrazione vocale e il database storico locale "
-                "e restituisci le decisioni di routing e gli alert.\n"
+                "Cross-check the voice extraction against the local historical database "
+                "and return routing decisions and alerts.\n"
                 f"{json.dumps(payload, ensure_ascii=False)}"
             ),
             "store": False,
@@ -278,5 +304,8 @@ class RealGeminiProvider:
         self,
         extraction: Step1Extraction,
         local_context: dict[str, Any],
+        language: str = "en",
     ) -> tuple[Step2Decision, TokenUsageStep]:
-        return await asyncio.to_thread(self._cross_check_sync, extraction, local_context)
+        return await asyncio.to_thread(
+            self._cross_check_sync, extraction, local_context, language
+        )

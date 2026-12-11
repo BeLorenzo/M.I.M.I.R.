@@ -14,6 +14,7 @@ import {
   Undo2,
   Upload,
 } from "lucide-react";
+import { useI18n } from "../i18n/I18nContext";
 import { api } from "../lib/api";
 import { formatBytes, formatDateTime, formatDuration, formatUsd } from "../lib/format";
 import type { QueuedAudioItem } from "../lib/offlineQueue";
@@ -28,47 +29,8 @@ interface HomeViewProps {
   onEnqueueLocal: (blob: Blob, name: string, sourceDevice: string) => Promise<unknown>;
   onRemoveQueued: (id: string) => Promise<void>;
   onOpenInbox: () => void;
-}
-
-function statusMeta(status: RecordingItem["status"]) {
-  switch (status) {
-    case "queued":
-      return {
-        label: "In coda",
-        dotCls: "bg-[var(--mimir-muted)]",
-        textCls: "text-[var(--mimir-muted)]",
-      };
-    case "processing":
-      return {
-        label: "Analisi Gemini...",
-        dotCls: "bg-[var(--mimir-accent)] animate-pulse",
-        textCls: "text-[var(--mimir-accent)]",
-      };
-    case "partial_auto":
-      return {
-        label: "Auto + Inbox",
-        dotCls: "bg-[var(--mimir-warning)]",
-        textCls: "text-[var(--mimir-warning)]",
-      };
-    case "pending_review":
-      return {
-        label: "Da approvare in Inbox",
-        dotCls: "bg-[var(--mimir-warning)]",
-        textCls: "text-[var(--mimir-warning)]",
-      };
-    case "completed":
-      return {
-        label: "Completato",
-        dotCls: "bg-[var(--mimir-success)]",
-        textCls: "text-[var(--mimir-success)]",
-      };
-    case "failed":
-      return {
-        label: "Errore",
-        dotCls: "bg-[var(--mimir-danger)]",
-        textCls: "text-[var(--mimir-danger)]",
-      };
-  }
+  autoStartRec?: boolean;
+  onConsumeAutoStartRec?: () => void;
 }
 
 interface RecordingCardProps {
@@ -95,7 +57,49 @@ function RecordingCard({
   onUndo,
   isUndoing,
 }: RecordingCardProps) {
-  const status = statusMeta(rec.status);
+  const { locale, t, recordingTableLabel } = useI18n();
+
+  const statusMeta = (() => {
+    switch (rec.status) {
+      case "queued":
+        return {
+          label: t("home_statusQueued"),
+          dotCls: "bg-[var(--mimir-muted)]",
+          textCls: "text-[var(--mimir-muted)]",
+        };
+      case "processing":
+        return {
+          label: t("home_statusProcessing"),
+          dotCls: "bg-[var(--mimir-accent)] animate-pulse",
+          textCls: "text-[var(--mimir-accent)]",
+        };
+      case "partial_auto":
+        return {
+          label: t("home_statusPartialAuto"),
+          dotCls: "bg-[var(--mimir-warning)]",
+          textCls: "text-[var(--mimir-warning)]",
+        };
+      case "pending_review":
+        return {
+          label: t("home_statusPendingReview"),
+          dotCls: "bg-[var(--mimir-warning)]",
+          textCls: "text-[var(--mimir-warning)]",
+        };
+      case "completed":
+        return {
+          label: t("home_statusCompleted"),
+          dotCls: "bg-[var(--mimir-success)]",
+          textCls: "text-[var(--mimir-success)]",
+        };
+      case "failed":
+        return {
+          label: t("home_statusFailed"),
+          dotCls: "bg-[var(--mimir-danger)]",
+          textCls: "text-[var(--mimir-danger)]",
+        };
+    }
+  })();
+
   const activeRefs = (rec.auto_applied_refs || []).filter((r) => !r.undone);
 
   return (
@@ -103,16 +107,16 @@ function RecordingCard({
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${status.textCls}`}>
+            <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${statusMeta.textCls}`}>
               {rec.status === "processing" ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${status.dotCls}`} />
+                <span aria-hidden="true" className={`h-2 w-2 rounded-full ${statusMeta.dotCls}`} />
               )}
-              <span>{status.label}</span>
+              <span>{statusMeta.label}</span>
             </span>
             <span className="font-tabular text-xs text-[var(--mimir-muted)]">
-              {formatDateTime(rec.recorded_at)}
+              {formatDateTime(rec.recorded_at, locale)}
             </span>
             {rec.duration_sec ? (
               <span className="font-tabular text-xs text-[var(--mimir-muted)]">
@@ -138,7 +142,7 @@ function RecordingCard({
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-well)] px-3 text-xs font-semibold text-[var(--mimir-accent)] transition hover:border-[var(--mimir-accent)]"
             >
               <Inbox className="h-3.5 w-3.5" />
-              <span>Vai in Inbox</span>
+              <span>{t("home_openInbox")}</span>
             </button>
           )}
           {rec.status === "failed" && (
@@ -149,7 +153,7 @@ function RecordingCard({
               className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] disabled:opacity-50"
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              <span>Riprova</span>
+              <span>{t("common_retry")}</span>
             </button>
           )}
         </div>
@@ -179,7 +183,7 @@ function RecordingCard({
             onClick={onToggleTranscript}
             className="text-xs font-semibold text-[var(--mimir-accent)] hover:underline"
           >
-            {isTranscriptExpanded ? "Nascondi trascrizione" : "Mostra trascrizione integrale"}
+            {isTranscriptExpanded ? t("home_hideTranscript") : t("home_showTranscript")}
           </button>
           {isTranscriptExpanded ? (
             <p className="mt-2 rounded-xl bg-[var(--mimir-well)] p-3.5 text-xs leading-relaxed text-[var(--mimir-muted)]">
@@ -194,7 +198,7 @@ function RecordingCard({
         <div className="mt-4 border-t border-[var(--mimir-border)] pt-3.5">
           <div className="mb-2 flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-[var(--mimir-muted)]">
-              Salvati in automatico
+              {t("home_autoSaved")}
             </span>
             {activeRefs.length > 1 ? (
               <button
@@ -204,7 +208,7 @@ function RecordingCard({
                 className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[var(--mimir-danger)] transition hover:bg-[var(--mimir-danger-soft)] disabled:opacity-50"
               >
                 <Undo2 className="h-3.5 w-3.5" />
-                <span>Annulla tutto</span>
+                <span>{t("common_undoAll")}</span>
               </button>
             ) : null}
           </div>
@@ -219,7 +223,7 @@ function RecordingCard({
               >
                 <div className="flex min-w-0 flex-1 items-center gap-2.5">
                   <span className="font-tabular shrink-0 text-xs uppercase tracking-wider text-[var(--mimir-muted)]">
-                    {refItem.table}
+                    {recordingTableLabel(refItem.table)}
                   </span>
                   <span
                     title={refItem.title || refItem.id}
@@ -244,10 +248,10 @@ function RecordingCard({
                     className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg px-2.5 text-xs font-semibold text-[var(--mimir-danger)] transition hover:bg-[var(--mimir-danger-soft)] disabled:opacity-50"
                   >
                     <Undo2 className="h-3.5 w-3.5" />
-                    <span>Annulla</span>
+                    <span>{t("common_undo")}</span>
                   </button>
                 ) : (
-                  <span className="text-xs text-[var(--mimir-muted)]">Annullato</span>
+                  <span className="text-xs text-[var(--mimir-muted)]">{t("common_undone")}</span>
                 )}
               </div>
             ))}
@@ -267,7 +271,10 @@ export function HomeView({
   onEnqueueLocal,
   onRemoveQueued,
   onOpenInbox,
+  autoStartRec = false,
+  onConsumeAutoStartRec,
 }: HomeViewProps) {
+  const { locale, t } = useI18n();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -289,7 +296,7 @@ export function HomeView({
 
   useEffect(() => {
     return () => {
-      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current?.getTracks().forEach((tTrack) => tTrack.stop());
     };
   }, []);
 
@@ -326,10 +333,10 @@ export function HomeView({
     },
     onSuccess: async (res) => {
       if (res) {
-        setCaptureMsg("Audio inviato al Raspberry: analisi avviata.");
+        setCaptureMsg(t("home_msgSentToServer"));
         await queryClient.invalidateQueries({ queryKey: ["recordings"] });
       } else {
-        setCaptureMsg("Casa offline: audio salvato nella coda locale e partirà appena torna connessione.");
+        setCaptureMsg(t("home_msgSavedOffline"));
       }
     },
   });
@@ -363,7 +370,7 @@ export function HomeView({
     setCaptureErr(null);
     setCaptureMsg(null);
     if (!navigator.mediaDevices?.getUserMedia) {
-      setCaptureErr("Registrazione audio non supportata su questo browser (richiede HTTPS).");
+      setCaptureErr(t("home_errMicUnsupported"));
       return;
     }
 
@@ -386,7 +393,7 @@ export function HomeView({
         const finalType = recorder.mimeType || "audio/webm";
         const ext = finalType.includes("mp4") ? "m4a" : "webm";
         const blob = new Blob(chunksRef.current, { type: finalType });
-        stream.getTracks().forEach((t) => t.stop());
+        stream.getTracks().forEach((tr) => tr.stop());
         streamRef.current = null;
         recorderRef.current = null;
         setRecState("idle");
@@ -405,9 +412,17 @@ export function HomeView({
       setElapsedSec(0);
       setRecState("recording");
     } catch {
-      setCaptureErr("Permesso microfono negato o microfono non disponibile.");
+      setCaptureErr(t("home_errMicDenied"));
     }
   };
+
+  useEffect(() => {
+    if (!autoStartRec) return;
+    onConsumeAutoStartRec?.();
+    if (recState === "idle") {
+      void startRecording();
+    }
+  }, [autoStartRec]);
 
   const togglePause = () => {
     const rec = recorderRef.current;
@@ -463,22 +478,20 @@ export function HomeView({
   }
 
   return (
-    <div className="space-y-6 pb-28 md:pb-6">
+    <div className="space-y-6 pb-32 md:pb-6">
       {/* Calm Editorial Header */}
       <header className="flex items-start justify-between gap-3">
         <div className="space-y-1">
           <h1 className="font-display text-2xl tracking-tight text-[var(--mimir-text)] sm:text-3xl">
-            Flusso Vocale
+            {t("home_title")}
           </h1>
-          <p className="text-sm text-[var(--mimir-muted)]">
-            Registra dal browser o carica un file audio.
-          </p>
+          <p className="text-sm text-[var(--mimir-muted)]">{t("home_subtitle")}</p>
         </div>
         <button
           type="button"
           onClick={() => void recordingsQuery.refetch()}
-          aria-label="Aggiorna registrazioni"
-          title="Aggiorna"
+          aria-label={t("home_refreshAria")}
+          title={t("common_refresh")}
           className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
         >
           <RefreshCw className={`h-4 w-4 ${recordingsQuery.isFetching ? "animate-spin" : ""}`} />
@@ -497,10 +510,8 @@ export function HomeView({
         />
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
           <div className="hidden md:block">
-            <p className="text-sm font-medium text-[var(--mimir-text)]">Acquisizione vocale</p>
-            <p className="text-xs text-[var(--mimir-muted)]">
-              Microfono browser o upload diretto sul Raspberry
-            </p>
+            <p className="text-sm font-medium text-[var(--mimir-text)]">{t("home_captureTitle")}</p>
+            <p className="text-xs text-[var(--mimir-muted)]">{t("home_captureSubtitle")}</p>
           </div>
 
           <div className="flex w-full items-center gap-2.5 md:w-auto">
@@ -516,14 +527,14 @@ export function HomeView({
                     aria-hidden="true"
                     className="h-2.5 w-2.5 rounded-full bg-[var(--mimir-danger)]"
                   />
-                  <span>Registra nota</span>
+                  <span>{t("home_recordNote")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploadMutation.isPending}
-                  aria-label="Carica audio"
-                  title="Carica audio"
+                  aria-label={t("home_uploadAudio")}
+                  title={t("home_uploadAudio")}
                   className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-4 text-sm font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] disabled:opacity-50"
                 >
                   {uploadMutation.isPending ? (
@@ -531,7 +542,7 @@ export function HomeView({
                   ) : (
                     <Upload className="h-4 w-4" />
                   )}
-                  <span className="hidden md:inline">Carica audio</span>
+                  <span className="hidden md:inline">{t("home_uploadAudio")}</span>
                 </button>
               </>
             ) : (
@@ -548,7 +559,7 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={togglePause}
-                  aria-label={recState === "paused" ? "Riprendi registrazione" : "Pausa registrazione"}
+                  aria-label={recState === "paused" ? t("home_resumeRec") : t("home_pauseRec")}
                   className="inline-flex min-h-12 min-w-12 items-center justify-center rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)]"
                 >
                   {recState === "paused" ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
@@ -559,7 +570,7 @@ export function HomeView({
                   className="inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-full bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:flex-none"
                 >
                   <Square className="h-4 w-4 fill-current" />
-                  <span>Stop &amp; Invia</span>
+                  <span>{t("home_stopAndSend")}</span>
                 </button>
               </div>
             )}
@@ -591,11 +602,9 @@ export function HomeView({
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-sm font-semibold text-[var(--mimir-warning)]">
-                Coda Offline Locale (<span className="font-tabular">{queuedItems.length}</span>)
+                {t("home_offlineQueueTitle")} (<span className="font-tabular">{queuedItems.length}</span>)
               </h2>
-              <p className="text-xs text-[var(--mimir-muted)]">
-                File pronti sul dispositivo: partiranno appena il Raspberry torna online.
-              </p>
+              <p className="text-xs text-[var(--mimir-muted)]">{t("home_offlineQueueSubtitle")}</p>
             </div>
             <button
               type="button"
@@ -608,12 +617,14 @@ export function HomeView({
               ) : (
                 <RefreshCw className="h-3.5 w-3.5" />
               )}
-              <span>Invia ora</span>
+              <span>{t("home_sendNow")}</span>
             </button>
           </div>
 
           {syncError ? (
-            <p className="mt-2 text-xs text-[var(--mimir-danger)]">{syncError}</p>
+            <p className="mt-2 text-xs text-[var(--mimir-danger)]">
+              {syncError === "Queue sync failed" ? t("home_errQueueSync") : syncError}
+            </p>
           ) : null}
 
           <ul className="mt-3 divide-y divide-[var(--mimir-border-subtle)] overflow-hidden rounded-xl border border-[var(--mimir-border-subtle)] bg-[var(--mimir-well)]">
@@ -622,13 +633,13 @@ export function HomeView({
                 <div className="min-w-0">
                   <p className="truncate font-medium text-[var(--mimir-text)]">{q.name}</p>
                   <p className="font-tabular text-xs text-[var(--mimir-muted)]">
-                    {formatBytes(q.size)} · {formatDateTime(q.created_at)}
+                    {formatBytes(q.size)} · {formatDateTime(q.created_at, locale)}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => void onRemoveQueued(q.id)}
-                  aria-label={`Elimina ${q.name} dalla coda`}
+                  aria-label={t("home_deleteQueueAria", { name: q.name })}
                   className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--mimir-muted)] transition hover:text-[var(--mimir-danger)]"
                 >
                   <Trash2 className="h-4 w-4" />
@@ -639,25 +650,25 @@ export function HomeView({
         </section>
       ) : null}
 
-      {/* Attivi & Recenti */}
+      {/* Active & Recent */}
       <section className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl tracking-tight text-[var(--mimir-text)]">
-            Attivi &amp; Recenti
+            {t("home_activeRecentTitle")}
           </h2>
         </div>
 
         {recordingsQuery.isLoading ? (
           <div className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-6 text-sm text-[var(--mimir-muted)]">
-            Caricamento registrazioni...
+            {t("home_loadingRecordings")}
           </div>
         ) : recordings.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-8 text-center text-sm text-[var(--mimir-muted)]">
-            Nessun vocale ancora elaborato. Premi <strong>Registra nota</strong> o carica un audio.
+            {t("home_emptyNoRecordings")}
           </div>
         ) : activeRecentRecordings.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-6 text-center text-sm text-[var(--mimir-muted)]">
-            Nessun vocale attivo o delle ultime 24 ore. I vocali già completati sono nella cronologia qui sotto.
+            {t("home_emptyNoRecent")}
           </div>
         ) : (
           <div className="space-y-4">
@@ -683,7 +694,7 @@ export function HomeView({
         )}
       </section>
 
-      {/* Cronologia vocali completati */}
+      {/* Voice History */}
       {historyRecordings.length > 0 ? (
         <section className="space-y-3">
           <button
@@ -695,7 +706,8 @@ export function HomeView({
             <span className="flex items-center gap-2">
               <History className="h-4 w-4 text-[var(--mimir-muted)]" />
               <span>
-                Cronologia vocali (<span className="font-tabular">{historyRecordings.length}</span>)
+                {t("home_historyTitle")} (
+                <span className="font-tabular">{historyRecordings.length}</span>)
               </span>
             </span>
             {historyOpen ? (

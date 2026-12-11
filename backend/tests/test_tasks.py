@@ -13,19 +13,19 @@ async def test_tasks_crud_completion_and_vector_search(auth_client: AsyncClient)
         "/api/tasks",
         json={
             "title": "Comprare il latte",
-            "list_group": "spesa",
+            "list_group": "groceries",
             "priority": 1,
             "embedding": vec,
         },
     )
     assert created.status_code == 201
     task = created.json()
-    assert task["list_group"] == "spesa"
+    assert task["list_group"] == "groceries"
     assert task["is_completed"] is False
     assert task["completed_at"] is None
 
     # Filter by list_group
-    listed = await auth_client.get("/api/tasks", params={"list_group": "spesa"})
+    listed = await auth_client.get("/api/tasks", params={"list_group": "groceries"})
     assert len(listed.json()) == 1
 
     # Complete task sets completed_at
@@ -66,10 +66,10 @@ async def test_tasks_due_at_crud_and_ordering(auth_client: AsyncClient) -> None:
     in_five_days = now + timedelta(days=5)
 
     for payload in (
-        {"title": "Senza scadenza", "list_group": "generale", "priority": 2},
-        {"title": "Completato ieri", "list_group": "casa", "due_at": yesterday.isoformat(), "is_completed": True},
-        {"title": "Entro 5 giorni", "list_group": "lavoro", "due_at": in_five_days.isoformat()},
-        {"title": "Entro domani", "list_group": "casa", "due_at": tomorrow.isoformat()},
+        {"title": "Senza scadenza", "list_group": "general", "priority": 2},
+        {"title": "Completato ieri", "list_group": "home", "due_at": yesterday.isoformat(), "is_completed": True},
+        {"title": "Entro 5 giorni", "list_group": "work", "due_at": in_five_days.isoformat()},
+        {"title": "Entro domani", "list_group": "home", "due_at": tomorrow.isoformat()},
     ):
         resp = await auth_client.post("/api/tasks", json=payload)
         assert resp.status_code == 201, resp.text
@@ -105,9 +105,9 @@ async def test_tasks_due_filters(auth_client: AsyncClient) -> None:
     due_in_10d = now + timedelta(days=10)
 
     for payload in (
-        {"title": "Senza data", "list_group": "generale"},
-        {"title": "Tra 2 giorni", "list_group": "lavoro", "due_at": due_in_2d.isoformat()},
-        {"title": "Tra 10 giorni", "list_group": "casa", "due_at": due_in_10d.isoformat()},
+        {"title": "Senza data", "list_group": "general"},
+        {"title": "Tra 2 giorni", "list_group": "work", "due_at": due_in_2d.isoformat()},
+        {"title": "Tra 10 giorni", "list_group": "home", "due_at": due_in_10d.isoformat()},
     ):
         resp = await auth_client.post("/api/tasks", json=payload)
         assert resp.status_code == 201, resp.text

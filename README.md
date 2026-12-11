@@ -1,101 +1,153 @@
 # M.I.M.I.R.
 
-**Modular Intelligent Memory, Intent & Recall** — Assistente vocale, Personal CRM e agenda self-hosted progettato per funzionare in autonomia su Raspberry Pi 4 (o qualsiasi host Docker) dietro VPN privata.
+**Modular Intelligent Memory, Intent & Recall** — A self-hosted voice assistant, personal CRM, and daily memory hub built around an always-on home server and accessed securely over a private network.
 
-M.I.M.I.R. trasforma note vocali rapide in dati strutturati e ricercabili: trascrive l'audio, riconosce persone, impegni, task e idee, gestisce i casi ambigui in una coda di conferma, sincronizza Google Calendar e rende consultabile tutta la memoria personale sia tramite Progressive Web App (PWA) mobile-first che tramite server MCP (Model Context Protocol).
-
----
-
-## Indice
-
-- [Funzionalità Principali](#funzionalità-principali)
-- [Architettura e Stack](#architettura-e-stack)
-- [Struttura del Repository](#struttura-del-repository)
-- [Schema del Database](#schema-del-database)
-- [Estensione e Personalizzazione del Database](#estensione-e-personalizzazione-del-database)
-- [Avvio Rapido con Docker Compose](#avvio-rapido-con-docker-compose)
-- [Configurazione Produzione (Raspberry Pi 4)](#configurazione-produzione-raspberry-pi-4)
-- [Sviluppo Locale e Test](#sviluppo-locale-e-test)
-- [Sicurezza e Privacy](#sicurezza-e-privacy)
+Named after Mímir, the guardian of the well of memory and counsel in Norse mythology, this project was born from a direct personal need: turning fleeting voice notes recorded throughout the day into structured, searchable memory without handing private life logs to third-party productivity clouds. You talk; M.I.M.I.R. transcribes, identifies people, extracts events, action lists, ideas, and diary entries, critiques proposals when useful, syncs your calendar, and keeps everything queryable from both a mobile-first Progressive Web App and an MCP server.
 
 ---
 
-## Funzionalità Principali
+## Table of Contents
 
-- **Cattura Vocale & Coda Offline (PWA)**: installabile su smartphone, supporta sia la registrazione diretta in app sia la ricezione di file audio dal menu di sistema Android tramite Web Share Target (`/share-target`). Se il server domestico è offline o non raggiungibile, il Service Worker accoda l'audio in locale (`IndexedDB`) e lo sincronizza automaticamente al ritorno della connessione.
-- **Pipeline AI Asincrona a Due Stadi**: un worker dedicato elabora le registrazioni tramite Google Gemini API (`google-genai`), eseguendo prima la trascrizione (arricchita dal contesto dei contatti noti in rubrica) e poi l'estrazione semantica strutturata con livelli di reasoning configurabili.
-- **Smistamento Intelligente & Inbox di Conferma (`Staging`)**: eventi, task, note relazionali, idee e appunti generali vengono instradati nelle rispettive viste. In presenza di ambiguità o omonimie, l'elemento viene parcheggiato in Inbox per l'approvazione, la modifica o il merge manuale.
-- **Personal CRM, Agenda, Task, Idee e Archivio**: gestione completa di rubrica contatti (con alias, note storiche e collegamenti alle registrazioni), calendario cronologico, liste operative, raccolta idee e archivio record con ricerca full-text e semantica vettoriale tramite `pgvector`.
-- **Integrazione Google Calendar**: sincronizzazione opzionale basata su Service Account Google montato in sola lettura nel container.
-- **Notifiche Web Push (VAPID)**: avvisi push asincroni configurabili via chiavi VAPID standard.
-- **Server MCP Dedicato**: espone 10 tool pronti per assistenti AI in [`mcp_server/README.md`](mcp_server/README.md) (`mimir_get_overview`, `mimir_get_tasks`, `mimir_get_agenda`, `mimir_get_person`, `mimir_search`, `mimir_get_ideas`, `mimir_get_records`, `mimir_get_inbox`, `mimir_add_task`, `mimir_complete_task`).
+- [Why M.I.M.I.R. Exists and Who It Is For](#why-mimir-exists-and-who-it-is-for)
+- [Opinionated Constraints](#opinionated-constraints)
+- [Multi-Language Support and Personalization](#multi-language-support-and-personalization)
+- [Architecture and Stack](#architecture-and-stack)
+- [Repository Layout](#repository-layout)
+- [Database Schema](#database-schema)
+- [Extending and Modifying M.I.M.I.R.](#extending-and-modifying-mimir)
+- [Setup and Production Deployment (Raspberry Pi 4)](#setup-and-production-deployment-raspberry-pi-4)
+- [Local Development and Testing](#local-development-and-testing)
+- [Security and Privacy](#security-and-privacy)
 
 ---
 
-## Architettura e Stack
+## Why M.I.M.I.R. Exists and Who It Is For
 
-L'intero sistema gira in tre container separati con limiti di memoria calibrati per rimanere entro circa 1 GB di RAM complessiva su Raspberry Pi 4:
+Most capture tools either stop at raw audio transcripts or force manual tagging after every thought. M.I.M.I.R. closes the loop for single-user daily capture:
+
+- **Voice Capture & Offline Queue (PWA)**: Record directly inside the web app or share audio clips from your phone OS via the Web Share Target (`/share-target`). If the home server is unreachable, the Service Worker (`frontend/public/sw.js`) queues audio locally in `IndexedDB` and syncs automatically once connectivity returns.
+- **Two-Stage Asynchronous AI Pipeline**: A dedicated background worker normalizes uploaded audio to Opus via `ffmpeg`, runs **Step 1** (`gemini-3.8-flash`) with known people/context for accurate transcription and raw extraction, and then runs **Step 2** (`gemini-4-hydrogen`) against open tasks and upcoming events to produce a deterministic routing decision.
+- **Smart Routing & Confirmation Inbox**: Clear, unambiguous captures (groceries, personal notes, straightforward tasks, standalone ideas) are applied immediately to the database with one-click **Undo** support. Ambiguous dates, schedule overlaps, or person matches (such as homonyms) pause in **Inbox Review** (`staging_proposals`) for manual approval, editing, or person merging.
+- **Structured Life Pillars**: Organized views for **Home & REC**, **Inbox Review**, **Agenda**, **Lists & Tasks**, **Ideas** (with AI critique and concrete next steps), **People CRM** (aliases, relationship, sentiment, structured JSONB metadata), **Diary & Rants**, and **Search & System** (global hybrid FTS + `pgvector` semantic search, token/cost telemetry, calendar sync controls, and Web Push device management).
+- **MCP Integration**: A dedicated stdio MCP server in [`mcp_server/README.md`](mcp_server/README.md) exposes 10 tools (`mimir_get_overview`, `mimir_get_tasks`, `mimir_get_agenda`, `mimir_get_person`, `mimir_search`, `mimir_get_ideas`, `mimir_get_records`, `mimir_get_inbox`, `mimir_add_task`, `mimir_complete_task`) so coding or desktop AI agents can query and append tasks directly against your memory hub.
+
+---
+
+## Opinionated Constraints
+
+M.I.M.I.R. is intentionally built as a centralized personal client-server system, not an unopinionated boilerplate where every component can be swapped out at runtime:
+
+- **Single-User Centralized Host**: Designed to run 24/7 on a dedicated Linux Docker host such as a **Raspberry Pi 4** (with Compose memory caps totaling roughly 1 GB RAM across containers), storing audio blobs and database backups on local or external HDD storage.
+- **PostgreSQL 17 + `pgvector`**: Vector similarity search (`vector(768)` HNSW indexes), JSONB attributes, `simple` GIN full-text search indexes, and Alembic migrations are tightly coupled to PostgreSQL 17.
+- **Private Tailscale HTTPS Network**: The API binds strictly to `127.0.0.1:8000` inside `docker-compose.yml` and relies on `tailscale serve` for private HTTPS exposure on your tailnet (required for microphone capture, installable PWA behavior, and Web Push on mobile).
+- **Google Gemini API (Paid Tier)**: Private personal audio should never be processed under Free Tier data terms. M.I.M.I.R. requires a valid `GEMINI_API_KEY` on a Paid Tier project.
+
+---
+
+## Multi-Language Support and Personalization
+
+By default, the backend, database canonical keys, and UI ship in **English** (`APP_LANGUAGE=en`), while allowing seamless switching from the UI with server-side persistence in PostgreSQL (`app_settings`).
+
+### 1. Full 6-Language Localization (`en`, `it`, `es`, `fr`, `de`, `ja`)
+
+Selecting any of the six supported languages (**English**, **Italiano**, **Español**, **Français**, **Deutsch**, **日本語**) updates:
+
+- Every frontend view, label, button, date/agenda formatter, and login screen control (available both on the Sign-In page and inside **Personalize**).
+- Backend Gemini Step 1 & Step 2 system prompts (`backend/app/services/gemini_client.py`), so AI voice transcripts, summaries, ideas, AI critiques, and extracted tasks/notes are generated directly in your chosen language.
+- Outbound **Web Push** reminder titles/bodies (`backend/app/services/web_push.py`) and **Google Calendar** task prefixes (`backend/app/services/google_calendar.py`).
+- Database full-text search indexes (`idx_ideas_fts`, `idx_records_fts`) use PostgreSQL's language-neutral `'simple'` text search configuration, and task `list_group` keys are canonicalized to `groceries`, `home`, `work`, and `general` (with backward-compatible normalization for legacy Italian values `spesa`, `casa`, `lavoro`, and `generale`).
+
+### 2. Visual Personalization (`Personalize` View)
+
+Accessible from the dedicated **Personalize** entry in the left sidebar footer directly above **Sign out** (as well as the mobile drawer footer), user preferences are stored locally for instant zero-flash startup (anti-FOUC bootstrap script in `frontend/index.html`) and synced to the server via `GET /api/settings` and `PATCH /api/settings`:
+
+- **Color Scheme & Palettes**: Three-state mode (`System`, `Dark`, `Light` using `color-scheme` and `light-dark()` tokens), five curated palettes (**Obsidian & Champagne**, **Nordic Slate**, **Yggdrasil Pine**, **Crimson Forge**, **Runic Mono**), plus live **Custom Background** and **Custom Accent** hex color pickers with automatic contrast calculation via `oklab` color mixing.
+- **Typography**: Five locally bundled, self-hosted `@fontsource` font pairings (**Editorial Serif**, **Modern Clean**, **Geometric Tech**, **Terminal Mono**, **System Native**) with zero external font requests, paired with four global text scale steps (`Compact`, `Default`, `Large`, `Extra Large`).
+
+### 3. Preferences & Navigation
+
+Rather than distorting card styling with artificial layout presets, M.I.M.I.R. keeps a single consistent **Classic Editorial** visual design and gives you direct behavioral controls under **Preferences & Navigation**:
+
+- **Horizontal Topbar on Desktop**: Switch desktop navigation between the classic left sidebar and a horizontal header navigation bar (`desktop_topbar`).
+- **Bottom Quick Dock on Mobile**: Independently enable or disable a fixed thumb-friendly mobile dock (`mobile_dock`).
+- **Customizable Dock Shortcuts**: Pick between 2 and 5 sections (`dock_tabs`) to display in the mobile dock, automatically adapting the grid and compact labels.
+- **Default Start Screen**: Choose which tab opens immediately on launch (`start_tab`), instead of always landing on Home.
+- **Instant Header Mic Recording**: When `quick_rec` is enabled, clicking the microphone button in the top header while browsing any other view jumps to Home and immediately starts recording (`autoStartRec`), instead of merely navigating back to Home.
+- **Independent Time Format**: Override clock display between `Auto (Locale)`, `24-hour (14:30)`, and `12-hour (2:30 PM)` (`time_format`) independently from the active UI language.
+- **Hide Unused Sections**: Hide modules you do not use (`inbox`, `agenda`, `tasks`, `ideas`, `people`, `diary`, `settings`) from the sidebar, topbar, mobile drawer, mobile dock, and start-screen picker (`hidden_tabs`), while keeping **Home** and **Personalize** pinned.
+
+---
+
+## Architecture and Stack
+
+The entire system runs in three containers calibrated for low memory footprint (~1 GB total RAM ceiling in `docker-compose.yml`):
 
 ```mermaid
 flowchart LR
     PWA["PWA Client (React 19 + Service Worker / IndexedDB)"] -->|HTTPS via Tailscale| API["FastAPI API + SPA Static (256 MB)"]
-    MCP["Client MCP (STDIO)"] -->|HTTP / Tailscale| API
+    MCP["MCP Client (STDIO)"] -->|HTTP / Tailscale| API
     API -->|asyncpg + SQLAlchemy| DB["PostgreSQL 17 + pgvector (512 MB)"]
-    Worker["Async Worker (256 MB)"] -->|Polling & Stato| DB
-    Worker -->|Audio Storage| Vol["Volume Audio Locale"]
-    Worker -->|Trascrizione & Analisi| Gemini["Google Gemini API"]
-    Worker -.->|Sync Opzionale| GCal["Google Calendar API"]
+    Worker["Async Worker (256 MB)"] -->|Polling & State| DB
+    Worker -->|Audio Storage| Vol["Local Audio Volume"]
+    Worker -->|Transcription & Analysis| Gemini["Google Gemini API (Paid Tier)"]
+    Worker -.->|Optional Sync| GCal["Google Calendar API"]
     Worker -.->|VAPID Push| Push["Web Push Endpoints"]
 ```
 
-| Componente | Tecnologia | Ruolo | Limite RAM (Compose) |
+| Component | Technology | Role | RAM Limit (Compose) |
 | :--- | :--- | :--- | :--- |
-| `db` | PostgreSQL 17 + `pgvector` | Persistenza relazionale e indici vettoriali | 512 MB (`shared_buffers=128MB`) |
-| `api` | Python 3.12, FastAPI, Uvicorn, Alembic, React 19 + Vite 6 + Tailwind v4 | API REST (`/api/*`), autenticazione JWT/Argon2id e serving statico SPA (`/app/static`) | 256 MB |
-| `worker` | Python 3.12, `ffmpeg`, `google-genai`, `pywebpush`, `google-auth` | Elaborazione code audio, trascrizione/estrazione AI, sync Calendar e invio Web Push | 256 MB |
-| `mcp_server` | Python (`mcp_server/server.py`) | Bridge locale STDIO verso l'API M.I.M.I.R. per agenti AI | Processo client |
+| `db` | PostgreSQL 17 + `pgvector` | Relational storage, FTS, JSONB, and `vector(768)` HNSW indexes | 512 MB (`shared_buffers=128MB`) |
+| `api` | Python 3.12, FastAPI, Uvicorn, Alembic, React 19 + Vite 6 + Tailwind v4 | REST API (`/api/*`), JWT/Argon2id authentication, and static SPA serving (`/app/static`) | 256 MB |
+| `worker` | Python 3.12, `ffmpeg`, `google-genai`, `pywebpush`, `google-auth` | Audio queue normalization, two-stage Gemini pipeline, Calendar sync, and Web Push dispatch | 256 MB |
+| `mcp_server` | Python (`mcp_server/server.py`) | Local STDIO MCP bridge to the M.I.M.I.R. REST API | Client process |
 
 ---
 
-## Struttura del Repository
+## Repository Layout
 
 ```text
 .
 ├── backend/
-│   ├── alembic/              # Ambiente Alembic e migrazioni PostgreSQL/pgvector (0001..0003)
+│   ├── alembic/              # Alembic migrations (0001..0004)
 │   ├── app/
-│   │   ├── models/           # Modelli SQLAlchemy (9 moduli per le 13 tabelle DB)
-│   │   ├── routers/          # Router FastAPI (auth, recordings, tasks, events, people, ideas, records, staging, calendar, notifications, dashboard, health)
-│   │   ├── schemas/          # Schemi Pydantic REST e payload strutturati Gemini (Step1/Step2)
-│   │   ├── services/         # Logica AI e integrazioni (gemini_client, pipeline, context_lookup, audio, google_calendar, web_push)
-│   │   ├── config.py         # Configurazione Pydantic via variabili ambiente
-│   │   ├── database.py       # Engine AsyncIO SQLAlchemy e session factory
-│   │   ├── main.py           # Entrypoint FastAPI + static PWA serving
-│   │   └── worker.py         # Worker asincrono elaborazione audio, sync Calendar e Web Push
-│   ├── Dockerfile            # Multi-stage build (frontend Vite + Python 3.12 + ffmpeg)
+│   │   ├── models/           # SQLAlchemy ORM models (14 database tables)
+│   │   ├── routers/          # FastAPI routers (auth, recordings, tasks, events, people, ideas, records, staging, calendar, notifications, dashboard, settings, health)
+│   │   ├── schemas/          # Pydantic REST and Gemini structured output schemas (Step 1 / Step 2)
+│   │   ├── services/         # AI pipeline & integrations (gemini_client, pipeline, context_lookup, i18n, audio, google_calendar, web_push)
+│   │   ├── config.py         # Pydantic settings loaded from environment variables
+│   │   ├── database.py       # AsyncIO SQLAlchemy engine and session factory
+│   │   ├── main.py           # FastAPI application entrypoint and SPA static routing
+│   │   └── worker.py         # Background worker loop (audio, Calendar sync, Web Push reminders)
+│   ├── tests/                # Pytest async integration suite against mimir_test
+│   ├── Dockerfile            # Multi-stage build (Vite frontend + Python 3.12 + ffmpeg)
 │   └── requirements.txt
 ├── frontend/
-│   ├── public/               # manifest.webmanifest, Service Worker (sw.js), icone PWA
-│   ├── src/                  # Componenti React 19, temi locali (@fontsource/*), hook React Query
+│   ├── public/               # manifest.webmanifest, Service Worker (sw.js), PWA icons
+│   ├── src/
+│   │   ├── i18n/             # 6-language typed dictionaries and React context (en, it, es, fr, de, ja)
+│   │   ├── theme/            # Theme engine, color contrast utils, font/palette definitions
+│   │   ├── components/       # AppShell, LoginView, modals, cards
+│   │   ├── views/            # Home, Inbox, Agenda, Tasks, Ideas, People, Diary, Settings & Costs, Personalize
+│   │   └── lib/              # API client, offline IndexedDB sync queue, localized formatters
 │   └── package.json
-├── mcp_server/               # Server MCP (10 tool) e guida di configurazione dedicata
-├── scripts/                  # Script backup/restore PostgreSQL (backup_db.sh, backup_db.ps1, restore_db.sh)
-├── .dockerignore             # Esclude .git, .env, secrets/, data/, node_modules e cache build
-├── .env.example              # Template completo delle variabili d'ambiente
-└── docker-compose.yml        # Orchestrazione db, api e worker
+├── mcp_server/               # MCP server (10 tools) and setup guide
+├── scripts/                  # PostgreSQL backup/restore scripts (backup_db.sh, backup_db.ps1, restore_db.sh)
+├── .dockerignore             # Excludes .git, .env, secrets/, data/, node_modules, dist
+├── .env.example              # Environment variables template
+└── docker-compose.yml        # Orchestration for db, api, and worker
 ```
 
 ---
 
-## Schema del Database
+## Database Schema
 
-Il database gira su **PostgreSQL 17** (`pgvector/pgvector:pg17`) con estensioni `vector` (indici HNSW `vector_cosine_ops` a 768 dimensioni per ricerca semantica su `people`, `tasks`, `ideas` e `records`) e `pgcrypto` (`gen_random_uuid()`).
+PostgreSQL 17 (`pgvector/pgvector:pg17`) runs with `vector` (768-dimensional HNSW cosine similarity indexes on `people`, `tasks`, `ideas`, and `records`) and `pgcrypto` (`gen_random_uuid()`).
 
-Convenzioni comuni dello schema:
+Schema conventions:
 
-- **Trigger `set_updated_at()`**: funzione PL/pgSQL `BEFORE UPDATE` agganciata alle tabelle `people`, `events`, `tasks`, `ideas`, `records`, `sync_states` e `push_subscriptions`.
-- **Soft-delete & Archiviazione**: `events`, `tasks`, `ideas` e `records` usano `deleted_at TIMESTAMPTZ`; `people` usa `archived_at TIMESTAMPTZ`.
-- **Full-Text Search italiana**: indici GIN dedicati con `to_tsvector('italian', ...)` su `ideas` (`idx_ideas_fts`) e `records` (`idx_records_fts`).
+- **`set_updated_at()` trigger**: PL/pgSQL `BEFORE UPDATE` trigger attached to `people`, `events`, `tasks`, `ideas`, `records`, `sync_states`, `push_subscriptions`, and `app_settings`.
+- **Soft-delete & Archiving**: `events`, `tasks`, `ideas`, and `records` use `deleted_at TIMESTAMPTZ`; `people` uses `archived_at TIMESTAMPTZ`.
+- **Language-Neutral Full-Text Search**: GIN indexes using `to_tsvector('simple', ...)` on `ideas` (`idx_ideas_fts`) and `records` (`idx_records_fts`).
 
 ```mermaid
 erDiagram
@@ -215,6 +267,11 @@ erDiagram
         integer sent_count
         integer failed_count
     }
+    app_settings {
+        text key PK
+        jsonb value
+        timestamptz updated_at
+    }
 
     recordings ||--o{ events : "source_recording_id"
     recordings ||--o{ tasks : "source_recording_id"
@@ -230,181 +287,155 @@ erDiagram
     tasks ||--o{ external_syncs : "task_id"
 ```
 
-### Dettaglio delle 13 Tabelle (Migrazioni `0001` – `0003`)
+### Summary of All 14 Tables (Migrations `0001` – `0004`)
 
-| Tabella | Migrazione | Scopo e Colonne Principali | Vincoli e Indici Chiave |
+| Table | Migration | Purpose & Key Columns | Key Constraints & Indexes |
 | :--- | :--- | :--- | :--- |
-| `recordings` | `0001` | Coda audio e audit pipeline AI (`recorded_at`, `duration_sec`, `audio_path`, `source_device`, `status`, `error_message`, `transcript`, `summary`, `raw_extraction`, `auto_applied_refs`, `token_usage`) | PK `id UUID` (`gen_random_uuid()`); `status` default `'queued'` |
-| `people` | `0001` | Rubrica Personal CRM (`display_name`, `aliases TEXT[]`, `relation`, `sentiment SMALLINT`, `sentiment_note`, `metadata JSONB`, `notes`, `embedding vector(768)`, `archived_at`) | `CHECK (sentiment BETWEEN -2 AND 2)`; GIN su `aliases`; HNSW su `embedding` |
-| `events` | `0001` | Appuntamenti agenda (`title`, `description`, `start_at`, `end_at`, `all_day`, `location`, `status`, `source`, `source_recording_id`, `deleted_at`) | FK `source_recording_id` (`ON DELETE SET NULL`); indice parziale `idx_events_range (start_at, end_at)` con `deleted_at IS NULL` |
-| `event_people` | `0001` | Associazione N:M tra eventi e contatti (`event_id`, `person_id`, `role`) | PK composita `(event_id, person_id)`; `ON DELETE CASCADE` verso `events` e `people` |
-| `tasks` | `0001` | Task e liste operative (`title`, `notes`, `list_group TEXT`, `due_at`, `priority SMALLINT`, `is_completed`, `completed_at`, `person_id`, `source_recording_id`, `embedding vector(768)`, `deleted_at`) | Indice parziale `idx_tasks_open (list_group, is_completed, due_at)` con `deleted_at IS NULL`; HNSW su `embedding` |
-| `ideas` | `0001` | Raccolta idee con critica AI (`title`, `summary`, `details`, `ai_critique`, `next_steps JSONB`, `tags TEXT[]`, `status`, `source_recording_id`, `embedding vector(768)`, `deleted_at`) | GIN su `tags` (`idx_ideas_tags`) e su `to_tsvector('italian', ...)` (`idx_ideas_fts`); HNSW su `embedding` |
-| `records` | `0001` | Memoria estensibile multi-tipo (`kind TEXT`, `title`, `summary`, `occurred_on DATE`, `attributes JSONB`, `tags TEXT[]`, `source_recording_id`, `embedding vector(768)`, `deleted_at`) | Indice parziale `(kind, occurred_on DESC)` con `deleted_at IS NULL`; GIN su `attributes` e FTS italiano; HNSW su `embedding` |
-| `record_people` | `0001` | Associazione N:M tra record e persone con ruolo (`record_id`, `person_id`, `role`) | PK composita `(record_id, person_id, role)`; indice `idx_record_people_person(person_id)` |
-| `staging_proposals` | `0001` | Coda di conferma / Inbox (`recording_id`, `target_table`, `action`, `target_id`, `proposed_data JSONB`, `alerts JSONB`, `status`) | FK `recording_id` (`ON DELETE CASCADE`); indice `idx_staging_pending (recording_id, status)` |
-| `external_syncs` | `0001`, `0002` | Stato sync esterno verso provider calendario (`event_id`, `task_id`, `entity_type`, `provider`, `external_id`, `calendar_id`, `etag`, `last_synced_at`, `sync_status`, `last_error`) | `UNIQUE (provider, external_id)`; `CHECK` XOR tra `event_id` e `task_id` (`ck_external_syncs_entity_target`); indici univoci parziali per `event_id` e `task_id`; indice `(provider, sync_status)` |
-| `sync_states` | `0002` | Cursore incrementale `sync_token` per pull calendario (`provider`, `calendar_id`, `sync_token`, `last_pull_at`, `last_error`, `updated_at`) | PK composita `(provider, calendar_id)` |
-| `push_subscriptions` | `0003` | Sottoscrizioni browser Web Push VAPID (`endpoint`, `p256dh`, `auth`, `device_label`, `user_agent`, `is_active`, `last_sent_at`, `last_error`) | `endpoint` `UNIQUE` |
-| `notification_logs` | `0003` | Audit e deduplica notifiche push inviate (`dedup_key`, `category`, `title`, `body`, `target_url`, `sent_count`, `failed_count`) | `dedup_key` `UNIQUE`; indice `created_at DESC` (`idx_notification_logs_created`) |
+| `recordings` | `0001` | Audio queue and AI audit trail (`recorded_at`, `duration_sec`, `audio_path`, `source_device`, `status`, `error_message`, `transcript`, `summary`, `raw_extraction`, `auto_applied_refs`, `token_usage`) | PK `id UUID` (`gen_random_uuid()`); `status` defaults to `'queued'` |
+| `people` | `0001` | Personal CRM directory (`display_name`, `aliases TEXT[]`, `relation`, `sentiment SMALLINT`, `sentiment_note`, `metadata JSONB`, `notes`, `embedding vector(768)`, `archived_at`) | `CHECK (sentiment BETWEEN -2 AND 2)`; GIN on `aliases`; HNSW on `embedding` |
+| `events` | `0001` | Scheduled appointments (`title`, `description`, `start_at`, `end_at`, `all_day`, `location`, `status`, `source`, `source_recording_id`, `deleted_at`) | FK `source_recording_id` (`ON DELETE SET NULL`); partial `idx_events_range (start_at, end_at)` (`deleted_at IS NULL`) |
+| `event_people` | `0001` | N:M join between events and contacts (`event_id`, `person_id`, `role`) | Composite PK `(event_id, person_id)`; `ON DELETE CASCADE` |
+| `tasks` | `0001`, `0004` | Action items and lists (`title`, `notes`, `list_group TEXT` default `'general'`, `due_at`, `priority SMALLINT`, `is_completed`, `completed_at`, `person_id`, `source_recording_id`, `embedding vector(768)`, `deleted_at`) | Partial `idx_tasks_open (list_group, is_completed, due_at)` (`deleted_at IS NULL`); HNSW on `embedding` |
+| `ideas` | `0001`, `0004` | Ideas with AI critique and next steps (`title`, `summary`, `details`, `ai_critique`, `next_steps JSONB`, `tags TEXT[]`, `status`, `source_recording_id`, `embedding vector(768)`, `deleted_at`) | GIN on `tags` (`idx_ideas_tags`) and `to_tsvector('simple', ...)` (`idx_ideas_fts`); HNSW on `embedding` |
+| `records` | `0001`, `0004` | Extensible multi-kind memory (`kind TEXT`, `title`, `summary`, `occurred_on DATE`, `attributes JSONB`, `tags TEXT[]`, `source_recording_id`, `embedding vector(768)`, `deleted_at`) | Partial `(kind, occurred_on DESC)` (`deleted_at IS NULL`); GIN on `attributes` and `'simple'` FTS (`idx_records_fts`); HNSW on `embedding` |
+| `record_people` | `0001` | N:M join between records and contacts (`record_id`, `person_id`, `role`) | Composite PK `(record_id, person_id, role)`; `idx_record_people_person(person_id)` |
+| `staging_proposals` | `0001`, `0004` | Confirmation queue / Inbox (`recording_id`, `target_table`, `action`, `target_id`, `proposed_data JSONB`, `alerts JSONB`, `status`) | FK `recording_id` (`ON DELETE CASCADE`); `idx_staging_pending (recording_id, status)` |
+| `external_syncs` | `0001`, `0002` | External calendar sync mapping (`event_id`, `task_id`, `entity_type`, `provider`, `external_id`, `calendar_id`, `etag`, `last_synced_at`, `sync_status`, `last_error`) | `UNIQUE (provider, external_id)`; `CHECK` XOR on `event_id`/`task_id` (`ck_external_syncs_entity_target`) |
+| `sync_states` | `0002` | Incremental calendar `sync_token` cursor (`provider`, `calendar_id`, `sync_token`, `last_pull_at`, `last_error`, `updated_at`) | Composite PK `(provider, calendar_id)` |
+| `push_subscriptions` | `0003` | VAPID browser push endpoints (`endpoint`, `p256dh`, `auth`, `device_label`, `user_agent`, `is_active`, `last_sent_at`, `last_error`) | `endpoint` `UNIQUE` |
+| `notification_logs` | `0003` | Push delivery audit and deduplication (`dedup_key`, `category`, `title`, `body`, `target_url`, `sent_count`, `failed_count`) | `dedup_key` `UNIQUE`; `idx_notification_logs_created` |
+| `app_settings` | `0004` | Server-persisted UI, language, and navigation preferences (`key TEXT PK`, `value JSONB`, `updated_at`) | `BEFORE UPDATE` trigger `trg_app_settings_set_updated_at` |
 
 ---
 
-## Estensione e Personalizzazione del Database
+## Extending and Modifying M.I.M.I.R.
 
-M.I.M.I.R. separa in modo netto i modelli SQLAlchemy (`backend/app/models/`), gli schemi Pydantic/AI (`backend/app/schemas/`) e le migrazioni (`backend/alembic/versions/`), invece di introdurre astrazioni dinamiche o tabelle EAV a runtime. Questa scelta mantiene affidabile l'output strutturato JSON di Gemini (`Step1Extraction` / `Step2Decision`) e preserva la sicurezza di validazione su input AI ed endpoint HTTP.
+M.I.M.I.R. separates ORM models (`backend/app/models/`), Pydantic/Gemini contracts (`backend/app/schemas/`), and SQL migrations (`backend/alembic/versions/`) instead of relying on dynamic EAV tables. This keeps structured JSON outputs from Gemini predictable and validates both AI extractions and REST payloads strictly.
 
-A seconda dell'intervento che ti serve, ci sono tre livelli di modifica:
+### Level 1 — New Categories or Lists Without Database Migrations
 
-### Livello 1 — Nuove categorie o liste senza migrazioni DB
+Columns like `records.kind`, `records.attributes` (`JSONB` + GIN index), `people.metadata` (`JSONB`), and `tasks.list_group` (`TEXT`) require no `ALTER TABLE`:
 
-Lo schema prevede già colonne `TEXT` libere (senza `ENUM` rigidi in PostgreSQL) e campi `JSONB` indicizzati:
+- **Add a new `records` kind** (currently `gift_given`, `gift_idea`, `rant`, `fact`, `preference`, `note`):
+  1. Add the value to `RecordKind` in `backend/app/schemas/pipeline.py` (and extend structured JSONB attribute helpers if needed).
+  2. Document extraction/routing rules in `build_step1_system_prompt()` and `build_step2_system_prompt()` in `backend/app/services/gemini_client.py`.
+  3. Update `record_attributes_from_decision()` and `_build_embedding_inputs()` in `backend/app/services/pipeline.py`.
+  4. Update filters, forms, and translations in `frontend/src/components/RecordCard.tsx`, `RecordModal.tsx`, `DiaryView.tsx`, `InboxView.tsx`, and `frontend/src/i18n/`.
+- **Add a new task `list_group`** (currently `groceries`, `home`, `work`, `general`):
+  1. Add the value to `ListGroup` in `backend/app/schemas/pipeline.py` and `backend/app/schemas/task.py` (and `backend/app/services/i18n.py` if adding aliases).
+  2. Update `build_step1_system_prompt()` in `backend/app/services/gemini_client.py`.
+  3. Update `ListGroup` in `frontend/src/types/api.ts`, `TasksView.tsx`, and translation keys in `frontend/src/i18n/`.
 
-- **Aggiungere un nuovo tipo di `records`** (`RecordKind`, oggi `gift_given`, `gift_idea`, `rant`, `fact`, `preference`, `note`), sfruttando `records.kind` e `records.attributes` (`JSONB` + indice GIN `idx_records_attributes`):
-  1. `backend/app/schemas/pipeline.py`: aggiungi il nuovo valore a `RecordKind` e, se servono campi strutturati dedicati, definisci il relativo modello Pydantic in `ExtractedRecord` e `RecordRoutingDecision`.
-  2. `backend/app/services/gemini_client.py`: descrivi il nuovo `kind` in `STEP1_SYSTEM_PROMPT` e le eventuali regole di alert/routing in `STEP2_SYSTEM_PROMPT`.
-  3. `backend/app/services/pipeline.py`: aggiorna `record_attributes_from_decision()` e `_build_embedding_inputs()` se i nuovi attributi JSONB devono entrare nei testi usati per l'embedding.
-  4. Frontend: aggiorna filtri, form e card in `frontend/src/components/RecordCard.tsx`, `frontend/src/components/RecordModal.tsx`, `frontend/src/views/DiaryView.tsx` e `frontend/src/views/InboxView.tsx`.
-- **Aggiungere una nuova lista operativa ai `tasks`** (`ListGroup`, oggi `spesa`, `casa`, `lavoro`, `generale`, salvate in `tasks.list_group TEXT`):
-  1. `backend/app/schemas/pipeline.py` e `backend/app/schemas/task.py`: aggiungi il valore a `ListGroup`.
-  2. `backend/app/services/gemini_client.py`: aggiorna l'elenco ammissibile in `STEP1_SYSTEM_PROMPT`.
-  3. Frontend: aggiorna `ListGroup` in `frontend/src/types/api.ts` e `QUICK_GROUP_OPTIONS` in `frontend/src/views/TasksView.tsx`.
-- **Metadati extra sui contatti**: usa direttamente `people.metadata` (`JSONB`) senza alterare la tabella `people`.
+### Level 2 — Adding or Altering Columns on Existing Tables
 
-### Livello 2 — Aggiungere o modificare colonne su tabelle esistenti
+1. Update the SQLAlchemy model in `backend/app/models/<entity>.py`.
+2. Create a new reversible Alembic migration in `backend/alembic/versions/0005_...` implementing both `upgrade()` and `downgrade()`.
+3. Update Pydantic schemas in `backend/app/schemas/` (and `pipeline.py` if populated by voice extractions).
+4. Propagate changes across `backend/app/services/`, `backend/app/routers/staging.py`, the entity router, `frontend/src/`, and `mcp_server/server.py`.
 
-1. **`backend/app/models/<entita>.py`**: aggiungi o modifica il campo `Mapped[...]` e gli eventuali indici o `CheckConstraint` in `__table_args__`.
-2. **`backend/alembic/versions/`**: genera una nuova migrazione (`0004_...`) con `ALTER TABLE` reversibile sia in `upgrade()` che in `downgrade()`.
-3. **`backend/app/schemas/`**: aggiorna i contratti API (`<entita>.py`: `*Create`, `*Update`, `*Out.from_model`) e, se il campo viene estratto dall'audio, `backend/app/schemas/pipeline.py`.
-4. **`backend/app/services/` e `backend/app/routers/`**: propaga il campo in `gemini_client.py`, `pipeline.py`, `routers/staging.py` (conferma da Inbox) e nel router CRUD `routers/<entita>.py`.
-5. **Frontend & MCP**: aggiorna `frontend/src/types/api.ts`, le viste/modali interessate e, se necessario, gli endpoint/tool in `mcp_server/server.py`.
+### Level 3 — Adding a New Table/Entity
 
-### Livello 3 — Aggiungere una nuova tabella/entità da zero
+1. Create `backend/app/models/<entity>.py` inheriting from `Base` and export it in `backend/app/models/__init__.py`.
+2. Write the migration (`CREATE TABLE`, indexes, optional `set_updated_at()` trigger).
+3. Wire AI extraction (`schemas/pipeline.py`, `gemini_client.py`, `pipeline.py`, `context_lookup.py`, `routers/staging.py`), REST endpoints (`routers/<entity>.py`, registered in `main.py`), frontend views, and MCP tools.
 
-1. **Modello ORM**: crea `backend/app/models/<nuova_entita>.py` ereditando da `Base` ed esporta la classe in `backend/app/models/__init__.py` (letto automaticamente da `backend/alembic/env.py` via `Base.metadata`).
-2. **Migrazione Alembic**: aggiungi `CREATE TABLE`, eventuali indici B-Tree/GIN/HNSW (`vector(768)`) e, se presente `updated_at`, il trigger `trg_<tabella>_set_updated_at` che richiama `set_updated_at()`.
-3. **Pipeline AI & Inbox**: se la nuova entità deve essere alimentata dalle note vocali, estendi `Step1Extraction` e `Step2Decision` in `backend/app/schemas/pipeline.py`, aggiorna i prompt in `backend/app/services/gemini_client.py`, aggiungi i controlli deterministici in `enforce_routing_guardrails()` e le funzioni di commit/staging in `backend/app/services/pipeline.py`, aggiorna `backend/app/services/context_lookup.py` e aggiungi la tabella a `_TABLE_APPLY_ORDER` e al gestore di approvazione in `backend/app/routers/staging.py`.
-4. **Router API & Ricerca**: crea `backend/app/routers/<nuova_entita>.py` (protetto con `dependencies=[Depends(require_auth)]`), registralo in `backend/app/main.py` e, se rilevante, includilo in `global_search()` dentro `backend/app/routers/dashboard.py`.
-5. **Frontend & MCP**: aggiungi tipi e chiamate in `frontend/src/types/api.ts` e `frontend/src/lib/api.ts`, la relativa vista in `frontend/src/views/`, e l'eventuale tool in `mcp_server/server.py`.
+### Safe Alembic Workflow
 
-### Gestione sicura delle migrazioni Alembic
-
-- **Backup prima di toccare il DB**: prima di applicare qualsiasi cambio schema su un'istanza attiva, esegui sempre un backup completo con [`scripts/backup_db.sh`](scripts/backup_db.sh) (o [`scripts/backup_db.ps1`](scripts/backup_db.ps1)).
-- **Migrazioni immutabili**: non modificare mai retroattivamente `0001`, `0002` o `0003` su ambienti già avviati; crea sempre una nuova revisione incrementale.
-- **Avvio container**: all'avvio di produzione il servizio `api` esegue automaticamente `alembic upgrade head`, quindi verifica sempre ogni nuova migrazione in locale prima del rebuild.
-
-Comandi principali (dalla directory `backend/` con `DATABASE_URL` configurato):
+- Always back up PostgreSQL first with [`scripts/backup_db.sh`](scripts/backup_db.sh) (or [`scripts/backup_db.ps1`](scripts/backup_db.ps1)).
+- Never edit previously applied migrations (`0001`–`0004`) retroactively; always create a new incremental revision.
+- On container startup, `api` automatically runs `alembic upgrade head`, so always verify the full cycle locally against `mimir_test` before deploying:
 
 ```bash
-alembic current                        # Revisione attualmente applicata al database
-alembic history                        # Storico completo delle migrazioni
-alembic revision -m "descrizione"      # Crea una nuova migrazione in backend/alembic/versions/
-alembic upgrade head                   # Applica tutte le migrazioni pendenti
-alembic downgrade -1                   # Annulla l'ultima migrazione (da testare in locale)
+alembic current
+alembic upgrade head
+alembic downgrade -1
+alembic upgrade head
+pytest
 ```
-
-Prima di deployare su produzione, testa sempre in locale il ciclo completo `alembic upgrade head` -> `alembic downgrade -1` -> `alembic upgrade head` e lancia `pytest` in `backend/`.
 
 ---
 
-## Avvio Rapido con Docker Compose
+## Setup and Production Deployment (Raspberry Pi 4)
 
-### Prerequisiti
+### 1. Environment Configuration
 
-- Docker e Docker Compose v2
-- Una chiave Google Gemini API (`GEMINI_API_KEY`) — consigliato il tier a pagamento per garantire elaborazione audio ad alta affidabilità e policy dati dedicata
-
-### 1. Configura le variabili d'ambiente
-
-Copia il file di esempio nella root del progetto e compila i segreti reali in `.env` (il file `.env` è escluso da Git e dalle immagini Docker):
+Copy the template file and populate real credentials in `.env` (excluded from Git and Docker images):
 
 ```bash
 cp .env.example .env
 ```
 
-Parametri minimi obbligatori da valorizzare in `.env`:
+Minimum required settings in `.env`:
 
-- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` (e corrispondente `DATABASE_URL` coerente)
-- `AUTH_SECRET_KEY`: chiave casuale ad alta entropia per la firma JWT (es. generabile con `python -c "import secrets; print(secrets.token_urlsafe(32))"`)
-- `AUTH_PASSWORD_HASH`: hash Argon2id della password di accesso alla dashboard web
-- `GEMINI_API_KEY`: chiave API Google Gemini
+- `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, and matching `DATABASE_URL`
+- `AUTH_SECRET_KEY`: 64-char hex secret for JWT signing (`python -c "import secrets; print(secrets.token_hex(32))"`)
+- `AUTH_PASSWORD_HASH`: Argon2id hash for the web login screen (recommended over plaintext `AUTH_PASSWORD` in production)
+- `GEMINI_API_KEY`: Google Gemini Paid Tier API key
+- `APP_LANGUAGE`: Backend bootstrap default language (`en` by default; UI selection overrides and persists this in `app_settings`)
 
-### 2. Avvia lo stack
+### 2. Build and Start the Stack
 
 ```bash
 docker compose up -d --build
 ```
 
-All'avvio, il servizio `api` esegue automaticamente `alembic upgrade head` prima di aprire la porta applicativa su `127.0.0.1:8000` (personalizzabile via `API_PORT`).
-
-### 3. Verifica lo stato dei servizi
+Once `api` is running, generate your Argon2id password hash and VAPID push keys if needed:
 
 ```bash
+docker compose exec api python -m app.auth hash-password
+docker compose exec api python -m app.services.web_push generate-vapid
+```
+
+Update `AUTH_PASSWORD_HASH`, `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, clear `AUTH_PASSWORD`, set `AUTH_COOKIE_SECURE=true` (when behind HTTPS), and restart:
+
+```bash
+docker compose up -d
 docker compose ps
 curl http://127.0.0.1:8000/health
 ```
 
----
+### 3. Private HTTPS via Tailscale
 
-## Configurazione Produzione (Raspberry Pi 4)
-
-### Esposizione privata via Tailscale HTTPS
-
-Per sicurezza, `docker-compose.yml` lega la porta HTTP del container `api` esclusivamente su `127.0.0.1:${API_PORT:-8000}:8000`. Su Raspberry Pi 4 è sufficiente esporre l'istanza verso la propria tailnet con certificato TLS automatico (necessario anche per il funzionamento completo di Service Worker, PWA installabile e notifiche Web Push):
+`docker-compose.yml` binds the API exclusively to `127.0.0.1:${API_PORT:-8000}:8000`. On your Raspberry Pi 4, expose it privately to your tailnet with automatic TLS:
 
 ```bash
 tailscale serve --bg 8000
 ```
 
-Ricorda di impostare `CORS_ORIGINS` nel `.env` con l'URL HTTPS assegnato al nodo sulla tailnet (oltre agli eventuali origin locali di sviluppo).
+Add your tailnet HTTPS URL (e.g. `https://<node>.<tailnet>.ts.net`) to `CORS_ORIGINS` in `.env`.
 
-### Google Calendar (Service Account)
+### 4. Optional Google Calendar & Web Push
 
-1. Crea una cartella `./secrets` (già esclusa da `.gitignore` e `.dockerignore`) e salva il file JSON delle credenziali del Service Account Google al percorso indicato dal mount (es. `./secrets/google-calendar-sa.json`).
-2. Condividi il tuo calendario Google di destinazione con l'indirizzo email `client_email` del Service Account, concedendo i permessi di modifica eventi.
-3. Imposta in `.env`:
-   - `GOOGLE_CALENDAR_ENABLED=true`
-   - `GOOGLE_CALENDAR_SECRETS_DIR=./secrets`
-   - `GOOGLE_CALENDAR_CREDENTIALS_PATH=/run/secrets/google-calendar-sa.json`
-   - `GOOGLE_CALENDAR_ID=<il-tuo-calendar-id>` (non usare `"primary"`, perché con i Service Account punta al calendario interno del bot anziché a quello personale)
+- **Google Calendar**: Place your Service Account JSON key inside `./secrets/google-calendar-sa.json`, share your target Google Calendar with the service account `client_email` (make-changes permission), set `GOOGLE_CALENDAR_ENABLED=true`, and set `GOOGLE_CALENDAR_ID=<your-calendar-id>` (never `"primary"`).
+- **Web Push**: Set `WEB_PUSH_ENABLED=true` along with your VAPID keys and `VAPID_SUBJECT` (e.g. `mailto:you@example.com`), then enable notifications per device inside **Search & System**.
 
-### Web Push (VAPID)
+### 5. Database Backups & Restore
 
-Per abilitare le notifiche push verso browser e smartphone, genera una coppia di chiavi VAPID e imposta in `.env`:
+- [`scripts/backup_db.sh`](scripts/backup_db.sh): Dumps PostgreSQL via `docker compose exec` into `.sql.gz` and rotates archives older than `BACKUP_RETENTION_DAYS` (default `30`).
+- [`scripts/backup_db.ps1`](scripts/backup_db.ps1): Windows PowerShell equivalent.
+- [`scripts/restore_db.sh`](scripts/restore_db.sh): Restores a `.sql.gz` backup into the active database.
 
-- `VAPID_PUBLIC_KEY`
-- `VAPID_PRIVATE_KEY`
-- `VAPID_SUBJECT` (es. `mailto:admin@example.com`)
+### 6. MCP Server
 
-### Backup e Ripristino Database
-
-La cartella [`scripts/`](scripts/) contiene gli strumenti di backup e restore automatico di PostgreSQL:
-
-- [`scripts/backup_db.sh`](scripts/backup_db.sh): genera un dump compresso `.sql.gz` tramite `docker compose exec` e ruota automaticamente i backup più vecchi in base a `BACKUP_RETENTION_DAYS` (default 30 giorni). Pensato per esecuzione periodica via `cron` verso disco esterno.
-- [`scripts/backup_db.ps1`](scripts/backup_db.ps1): equivalente per ambienti Windows PowerShell.
-- [`scripts/restore_db.sh`](scripts/restore_db.sh): ripristina un archivio `.sql.gz` sul database attivo.
-
-### Server MCP
-
-Per collegare assistenti AI compatibili MCP alla memoria di M.I.M.I.R., segui le istruzioni dedicate in [`mcp_server/README.md`](mcp_server/README.md).
+To connect MCP-compatible AI assistants to M.I.M.I.R., see [`mcp_server/README.md`](mcp_server/README.md).
 
 ---
 
-## Sviluppo Locale e Test
+## Local Development and Testing
 
 ### Frontend (`frontend/`)
 
 ```bash
 cd frontend
 npm ci
-npm run dev        # Avvio server Vite locale
-npm run typecheck  # Verifica TypeScript
-npm run build      # Build di produzione
+npm run dev        # Local Vite dev server
+npm run typecheck  # TypeScript type validation
+npm run build      # Production static bundle (copied into Docker image during compose build)
 ```
 
 ### Backend (`backend/`)
 
-Con database PostgreSQL locale raggiungibile e dipendenze installate da `backend/requirements.txt`:
+With PostgreSQL reachable and `backend/requirements.txt` installed (or inside the running `api` container):
 
 ```bash
 cd backend
@@ -412,25 +443,24 @@ alembic upgrade head
 uvicorn app.main:app --reload --port 8000
 ```
 
-In un secondo terminale, per elaborare la coda audio in locale:
+Run the worker in a second terminal for local audio processing:
 
 ```bash
 cd backend
 python -m app.worker
 ```
 
-Esecuzione test backend:
+Run the backend test suite (creates/resets `mimir_test`):
 
 ```bash
-cd backend
-pytest
+docker compose exec -T api pytest -v
 ```
 
 ---
 
-## Sicurezza e Privacy
+## Security and Privacy
 
-- **Zero segreti tracciati**: credenziali reali, chiavi API, token VAPID, file JSON di Service Account e dati audio/database restano confinati in `.env`, `./secrets` e `./data`, tutti esclusi da `.gitignore` e `.dockerignore`.
-- **Mount in sola lettura**: la directory `./secrets` viene montata in `/run/secrets:ro` all'interno dei container applicativi.
-- **Autenticazione robusta**: password verificata tramite Argon2id e sessioni basate su token JWT firmati con `AUTH_SECRET_KEY`.
-- **Superficie di rete minimale**: nessun servizio è esposto pubblicamente su Internet; il binding di default è limitato a `127.0.0.1` e l'accesso remoto è pensato per passare esclusivamente attraverso tunnel cifrato Tailscale.
+- **Zero Tracked Secrets**: `.env`, `./secrets`, and `./data` remain strictly excluded in `.gitignore` and `.dockerignore`.
+- **Read-Only Secret Mounts**: `./secrets` is mounted as `/run/secrets:ro` inside containers.
+- **Argon2id + Signed HttpOnly Sessions**: Passwords are verified with Argon2id and authenticated via `AUTH_SECRET_KEY`-signed JWT cookies (`SameSite=Lax`, `HttpOnly`).
+- **Local-Only Host Binding**: Services never bind directly to public interfaces; remote phone and laptop access goes through your encrypted Tailscale tailnet.

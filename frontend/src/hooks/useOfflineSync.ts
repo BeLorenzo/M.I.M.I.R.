@@ -43,7 +43,7 @@ export function useOfflineSync(isOnline: boolean, isAuthenticated: boolean) {
       }
       await refreshQueue();
     } catch (err) {
-      setSyncError(err instanceof Error ? err.message : "Errore sincronizzazione coda");
+      setSyncError(err instanceof Error ? err.message : "Queue sync failed");
       await refreshQueue();
     } finally {
       syncingRef.current = false;

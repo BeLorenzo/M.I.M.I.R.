@@ -45,8 +45,8 @@ async def list_ideas(
         query_text = q.strip()
         pattern = f"%{query_text}%"
         fts_clause = text(
-            "to_tsvector('italian', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(details, '')) "
-            "@@ websearch_to_tsquery('italian', :q)"
+            "to_tsvector('simple', coalesce(title, '') || ' ' || coalesce(summary, '') || ' ' || coalesce(details, '')) "
+            "@@ websearch_to_tsquery('simple', :q)"
         ).bindparams(q=query_text)
         stmt = stmt.where(
             or_(

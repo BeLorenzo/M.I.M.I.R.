@@ -10,7 +10,7 @@ from app.database import Base
 
 
 class Task(Base):
-    """Tasks and checklist items grouped by category (spesa, casa, lavoro, generale)."""
+    """Tasks and checklist items grouped by category (groceries, home, work, general)."""
 
     __tablename__ = "tasks"
     __table_args__ = (
@@ -49,7 +49,7 @@ class Task(Base):
     list_group: Mapped[str] = mapped_column(
         Text,
         nullable=False,
-        server_default=text("'generale'"),
+        server_default=text("'general'"),
     )
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     priority: Mapped[int] = mapped_column(

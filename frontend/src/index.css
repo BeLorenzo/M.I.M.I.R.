@@ -1,8 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: dark light;
+  color-scheme: light dark;
 
+  &:has(> head > meta[name="color-scheme"][content="dark"]) {
+    color-scheme: dark;
+  }
+  &:has(> head > meta[name="color-scheme"][content="light"]) {
+    color-scheme: light;
+  }
+
+  /* Default Font Stacks (Editorial) */
+  --mimir-font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mimir-font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --mimir-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Default Layout Tokens (Obsidian Classic) */
+  --mimir-card-radius: 1rem;
+  --mimir-card-shadow: none;
+  --mimir-card-border-width: 1px;
+
+  /* Default Palette: Obsidian & Champagne */
   --mimir-bg-light: #f7f5f0;
   --mimir-surface-light: #ffffff;
   --mimir-surface-2-light: #efece4;
@@ -10,41 +28,225 @@
   --mimir-border-light: #ddd7ca;
   --mimir-border-subtle-light: #eae5da;
   --mimir-text-light: #141311;
-  --mimir-muted-light: #635f56;
-  --mimir-accent-light: #8b6a35;
-  --mimir-accent-hover-light: #745729;
+  --mimir-muted-light: #59554d;
+  --mimir-accent-light: #7a5b2b;
+  --mimir-accent-hover-light: #654b22;
   --mimir-accent-ink-light: #ffffff;
-  --mimir-accent-soft-light: rgba(139, 106, 53, 0.12);
+  --mimir-accent-soft-light: rgba(122, 91, 43, 0.12);
   --mimir-danger-light: #b83244;
   --mimir-danger-soft-light: rgba(184, 50, 68, 0.11);
-  --mimir-warning-light: #9e6b14;
-  --mimir-warning-soft-light: rgba(158, 107, 20, 0.11);
-  --mimir-success-light: #2d7a55;
-  --mimir-success-soft-light: rgba(45, 122, 85, 0.11);
-  --mimir-dock-bg-light: rgba(255, 255, 255, 0.88);
-  --mimir-scroll-thumb-light: rgba(99, 95, 86, 0.35);
+  --mimir-warning-light: #8f6011;
+  --mimir-warning-soft-light: rgba(143, 96, 17, 0.12);
+  --mimir-success-light: #246a49;
+  --mimir-success-soft-light: rgba(36, 106, 73, 0.12);
+  --mimir-dock-bg-light: rgba(255, 255, 255, 0.9);
+  --mimir-scroll-thumb-light: rgba(89, 85, 77, 0.38);
 
   --mimir-bg-dark: #09090b;
   --mimir-surface-dark: #111114;
   --mimir-surface-2-dark: #18181d;
   --mimir-well-dark: #0c0c0f;
-  --mimir-border-dark: #24242a;
-  --mimir-border-subtle-dark: #1c1c22;
+  --mimir-border-dark: #26262e;
+  --mimir-border-subtle-dark: #1d1d24;
   --mimir-text-dark: #f5f3ee;
-  --mimir-muted-dark: #8e8c84;
+  --mimir-muted-dark: #949188;
   --mimir-accent-dark: #d4b483;
   --mimir-accent-hover-dark: #e2c799;
   --mimir-accent-ink-dark: #09090b;
-  --mimir-accent-soft-dark: rgba(212, 180, 131, 0.13);
+  --mimir-accent-soft-dark: rgba(212, 180, 131, 0.14);
   --mimir-danger-dark: #dc606f;
   --mimir-danger-soft-dark: rgba(220, 96, 111, 0.14);
   --mimir-warning-dark: #d6a24a;
   --mimir-warning-soft-dark: rgba(214, 162, 74, 0.14);
   --mimir-success-dark: #4ea87e;
   --mimir-success-soft-dark: rgba(78, 168, 126, 0.14);
-  --mimir-dock-bg-dark: rgba(17, 17, 20, 0.88);
-  --mimir-scroll-thumb-dark: rgba(212, 180, 131, 0.28);
+  --mimir-dock-bg-dark: rgba(17, 17, 20, 0.9);
+  --mimir-scroll-thumb-dark: rgba(212, 180, 131, 0.3);
 
+  /* Fallback tokens when light-dark() is unavailable */
+  --mimir-bg: var(--mimir-bg-light);
+  --mimir-surface: var(--mimir-surface-light);
+  --mimir-surface-2: var(--mimir-surface-2-light);
+  --mimir-well: var(--mimir-well-light);
+  --mimir-border: var(--mimir-border-light);
+  --mimir-border-subtle: var(--mimir-border-subtle-light);
+  --mimir-text: var(--mimir-text-light);
+  --mimir-muted: var(--mimir-muted-light);
+  --mimir-accent: var(--mimir-accent-light);
+  --mimir-accent-hover: var(--mimir-accent-hover-light);
+  --mimir-accent-ink: var(--mimir-accent-ink-light);
+  --mimir-accent-soft: var(--mimir-accent-soft-light);
+  --mimir-danger: var(--mimir-danger-light);
+  --mimir-danger-soft: var(--mimir-danger-soft-light);
+  --mimir-warning: var(--mimir-warning-light);
+  --mimir-warning-soft: var(--mimir-warning-soft-light);
+  --mimir-success: var(--mimir-success-light);
+  --mimir-success-soft: var(--mimir-success-soft-light);
+  --mimir-dock-bg: var(--mimir-dock-bg-light);
+  --mimir-scroll-thumb: var(--mimir-scroll-thumb-light);
+
+  accent-color: var(--mimir-accent);
+  scrollbar-color: var(--mimir-scroll-thumb) transparent;
+}
+
+/* Palette: Nordic Slate */
+html[data-palette="nordic"] {
+  --mimir-bg-light: #f1f5f9;
+  --mimir-surface-light: #ffffff;
+  --mimir-surface-2-light: #e6edf5;
+  --mimir-well-light: #dce5f0;
+  --mimir-border-light: #cbd5e1;
+  --mimir-border-subtle-light: #e2e8f0;
+  --mimir-text-light: #0f172a;
+  --mimir-muted-light: #475569;
+  --mimir-accent-light: #0369a1;
+  --mimir-accent-hover-light: #075985;
+  --mimir-accent-ink-light: #ffffff;
+  --mimir-accent-soft-light: rgba(3, 105, 161, 0.12);
+  --mimir-dock-bg-light: rgba(255, 255, 255, 0.9);
+  --mimir-scroll-thumb-light: rgba(71, 85, 105, 0.35);
+
+  --mimir-bg-dark: #0b1017;
+  --mimir-surface-dark: #121923;
+  --mimir-surface-2-dark: #1a2332;
+  --mimir-well-dark: #0e141c;
+  --mimir-border-dark: #263345;
+  --mimir-border-subtle-dark: #1d2838;
+  --mimir-text-dark: #eef3f8;
+  --mimir-muted-dark: #92a3b8;
+  --mimir-accent-dark: #7dd3fc;
+  --mimir-accent-hover-dark: #a5e3fe;
+  --mimir-accent-ink-dark: #07131e;
+  --mimir-accent-soft-dark: rgba(125, 211, 252, 0.14);
+  --mimir-dock-bg-dark: rgba(18, 25, 35, 0.9);
+  --mimir-scroll-thumb-dark: rgba(125, 211, 252, 0.28);
+}
+
+/* Palette: Yggdrasil Pine */
+html[data-palette="forest"] {
+  --mimir-bg-light: #f2f6f3;
+  --mimir-surface-light: #ffffff;
+  --mimir-surface-2-light: #e6eee8;
+  --mimir-well-light: #dce7df;
+  --mimir-border-light: #cbd9cf;
+  --mimir-border-subtle-light: #e2ebe4;
+  --mimir-text-light: #101c16;
+  --mimir-muted-light: #495e53;
+  --mimir-accent-light: #047857;
+  --mimir-accent-hover-light: #065f46;
+  --mimir-accent-ink-light: #ffffff;
+  --mimir-accent-soft-light: rgba(4, 120, 87, 0.12);
+  --mimir-dock-bg-light: rgba(255, 255, 255, 0.9);
+  --mimir-scroll-thumb-light: rgba(73, 94, 83, 0.35);
+
+  --mimir-bg-dark: #080d0b;
+  --mimir-surface-dark: #0f1714;
+  --mimir-surface-2-dark: #16221d;
+  --mimir-well-dark: #0b120f;
+  --mimir-border-dark: #23342d;
+  --mimir-border-subtle-dark: #1a2722;
+  --mimir-text-dark: #edf3ef;
+  --mimir-muted-dark: #8ca398;
+  --mimir-accent-dark: #6ee7b7;
+  --mimir-accent-hover-dark: #98f0cd;
+  --mimir-accent-ink-dark: #051911;
+  --mimir-accent-soft-dark: rgba(110, 231, 183, 0.14);
+  --mimir-dock-bg-dark: rgba(15, 23, 20, 0.9);
+  --mimir-scroll-thumb-dark: rgba(110, 231, 183, 0.28);
+}
+
+/* Palette: Crimson Forge */
+html[data-palette="ember"] {
+  --mimir-bg-light: #faf5f4;
+  --mimir-surface-light: #ffffff;
+  --mimir-surface-2-light: #f2e7e5;
+  --mimir-well-light: #eadbd8;
+  --mimir-border-light: #dec9c5;
+  --mimir-border-subtle-light: #efe2df;
+  --mimir-text-light: #1c1212;
+  --mimir-muted-light: #644d4d;
+  --mimir-accent-light: #b91c1c;
+  --mimir-accent-hover-light: #991b1b;
+  --mimir-accent-ink-light: #ffffff;
+  --mimir-accent-soft-light: rgba(185, 28, 28, 0.11);
+  --mimir-dock-bg-light: rgba(255, 255, 255, 0.9);
+  --mimir-scroll-thumb-light: rgba(100, 77, 77, 0.35);
+
+  --mimir-bg-dark: #0e0a0a;
+  --mimir-surface-dark: #171111;
+  --mimir-surface-2-dark: #221819;
+  --mimir-well-dark: #120d0d;
+  --mimir-border-dark: #362426;
+  --mimir-border-subtle-dark: #281b1c;
+  --mimir-text-dark: #f7efee;
+  --mimir-muted-dark: #a89090;
+  --mimir-accent-dark: #f0806e;
+  --mimir-accent-hover-dark: #f59c8e;
+  --mimir-accent-ink-dark: #1c0705;
+  --mimir-accent-soft-dark: rgba(240, 128, 110, 0.14);
+  --mimir-dock-bg-dark: rgba(23, 17, 17, 0.9);
+  --mimir-scroll-thumb-dark: rgba(240, 128, 110, 0.3);
+}
+
+/* Palette: Runic Mono */
+html[data-palette="mono"] {
+  --mimir-bg-light: #f5f5f5;
+  --mimir-surface-light: #ffffff;
+  --mimir-surface-2-light: #ebebeb;
+  --mimir-well-light: #e3e3e3;
+  --mimir-border-light: #d1d1d1;
+  --mimir-border-subtle-light: #e5e5e5;
+  --mimir-text-light: #111111;
+  --mimir-muted-light: #525252;
+  --mimir-accent-light: #18181b;
+  --mimir-accent-hover-light: #27272a;
+  --mimir-accent-ink-light: #ffffff;
+  --mimir-accent-soft-light: rgba(24, 24, 27, 0.1);
+  --mimir-dock-bg-light: rgba(255, 255, 255, 0.9);
+  --mimir-scroll-thumb-light: rgba(82, 82, 82, 0.35);
+
+  --mimir-bg-dark: #090909;
+  --mimir-surface-dark: #121212;
+  --mimir-surface-2-dark: #1c1c1c;
+  --mimir-well-dark: #0d0d0d;
+  --mimir-border-dark: #2e2e2e;
+  --mimir-border-subtle-dark: #212121;
+  --mimir-text-dark: #fafafa;
+  --mimir-muted-dark: #9e9e9e;
+  --mimir-accent-dark: #f4f4f5;
+  --mimir-accent-hover-dark: #ffffff;
+  --mimir-accent-ink-dark: #090909;
+  --mimir-accent-soft-dark: rgba(244, 244, 245, 0.14);
+  --mimir-dock-bg-dark: rgba(18, 18, 18, 0.9);
+  --mimir-scroll-thumb-dark: rgba(244, 244, 245, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mimir-bg: var(--mimir-bg-dark);
+    --mimir-surface: var(--mimir-surface-dark);
+    --mimir-surface-2: var(--mimir-surface-2-dark);
+    --mimir-well: var(--mimir-well-dark);
+    --mimir-border: var(--mimir-border-dark);
+    --mimir-border-subtle: var(--mimir-border-subtle-dark);
+    --mimir-text: var(--mimir-text-dark);
+    --mimir-muted: var(--mimir-muted-dark);
+    --mimir-accent: var(--mimir-accent-dark);
+    --mimir-accent-hover: var(--mimir-accent-hover-dark);
+    --mimir-accent-ink: var(--mimir-accent-ink-dark);
+    --mimir-accent-soft: var(--mimir-accent-soft-dark);
+    --mimir-danger: var(--mimir-danger-dark);
+    --mimir-danger-soft: var(--mimir-danger-soft-dark);
+    --mimir-warning: var(--mimir-warning-dark);
+    --mimir-warning-soft: var(--mimir-warning-soft-dark);
+    --mimir-success: var(--mimir-success-dark);
+    --mimir-success-soft: var(--mimir-success-soft-dark);
+    --mimir-dock-bg: var(--mimir-dock-bg-dark);
+    --mimir-scroll-thumb: var(--mimir-scroll-thumb-dark);
+  }
+}
+
+html[data-mode="dark"] {
   --mimir-bg: var(--mimir-bg-dark);
   --mimir-surface: var(--mimir-surface-dark);
   --mimir-surface-2: var(--mimir-surface-2-dark);
@@ -65,34 +267,29 @@
   --mimir-success-soft: var(--mimir-success-soft-dark);
   --mimir-dock-bg: var(--mimir-dock-bg-dark);
   --mimir-scroll-thumb: var(--mimir-scroll-thumb-dark);
-
-  accent-color: var(--mimir-accent);
-  scrollbar-color: var(--mimir-scroll-thumb) transparent;
 }
 
-@media (prefers-color-scheme: light) {
-  :root {
-    --mimir-bg: var(--mimir-bg-light);
-    --mimir-surface: var(--mimir-surface-light);
-    --mimir-surface-2: var(--mimir-surface-2-light);
-    --mimir-well: var(--mimir-well-light);
-    --mimir-border: var(--mimir-border-light);
-    --mimir-border-subtle: var(--mimir-border-subtle-light);
-    --mimir-text: var(--mimir-text-light);
-    --mimir-muted: var(--mimir-muted-light);
-    --mimir-accent: var(--mimir-accent-light);
-    --mimir-accent-hover: var(--mimir-accent-hover-light);
-    --mimir-accent-ink: var(--mimir-accent-ink-light);
-    --mimir-accent-soft: var(--mimir-accent-soft-light);
-    --mimir-danger: var(--mimir-danger-light);
-    --mimir-danger-soft: var(--mimir-danger-soft-light);
-    --mimir-warning: var(--mimir-warning-light);
-    --mimir-warning-soft: var(--mimir-warning-soft-light);
-    --mimir-success: var(--mimir-success-light);
-    --mimir-success-soft: var(--mimir-success-soft-light);
-    --mimir-dock-bg: var(--mimir-dock-bg-light);
-    --mimir-scroll-thumb: var(--mimir-scroll-thumb-light);
-  }
+html[data-mode="light"] {
+  --mimir-bg: var(--mimir-bg-light);
+  --mimir-surface: var(--mimir-surface-light);
+  --mimir-surface-2: var(--mimir-surface-2-light);
+  --mimir-well: var(--mimir-well-light);
+  --mimir-border: var(--mimir-border-light);
+  --mimir-border-subtle: var(--mimir-border-subtle-light);
+  --mimir-text: var(--mimir-text-light);
+  --mimir-muted: var(--mimir-muted-light);
+  --mimir-accent: var(--mimir-accent-light);
+  --mimir-accent-hover: var(--mimir-accent-hover-light);
+  --mimir-accent-ink: var(--mimir-accent-ink-light);
+  --mimir-accent-soft: var(--mimir-accent-soft-light);
+  --mimir-danger: var(--mimir-danger-light);
+  --mimir-danger-soft: var(--mimir-danger-soft-light);
+  --mimir-warning: var(--mimir-warning-light);
+  --mimir-warning-soft: var(--mimir-warning-soft-light);
+  --mimir-success: var(--mimir-success-light);
+  --mimir-success-soft: var(--mimir-success-soft-light);
+  --mimir-dock-bg: var(--mimir-dock-bg-light);
+  --mimir-scroll-thumb: var(--mimir-scroll-thumb-light);
 }
 
 @supports (color: light-dark(white, black)) {
@@ -120,6 +317,59 @@
   }
 }
 
+/* Font Presets */
+html[data-font="editorial"] {
+  --mimir-font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --mimir-font-display: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --mimir-font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html[data-font="modern"] {
+  --mimir-font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --mimir-font-display: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --mimir-font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html[data-font="geometric"] {
+  --mimir-font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --mimir-font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
+  --mimir-font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+html[data-font="mono"] {
+  --mimir-font-sans: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --mimir-font-display: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --mimir-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+html[data-font="system"] {
+  --mimir-font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mimir-font-display: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --mimir-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/* Font Scale */
+html[data-font-size="sm"] {
+  font-size: 90%;
+}
+html[data-font-size="md"] {
+  font-size: 100%;
+}
+html[data-font-size="lg"] {
+  font-size: 110%;
+}
+html[data-font-size="xl"] {
+  font-size: 120%;
+}
+
+/* Offset Home REC dock above mobile bottom bar when mobile quick-dock is active */
+@media (max-width: 767px) {
+  html[data-mobile-dock="true"] .mimir-dock {
+    bottom: calc(4.15rem + env(safe-area-inset-bottom));
+    padding-bottom: 0.625rem;
+  }
+}
+
 @supports not (scrollbar-color: auto) {
   ::-webkit-scrollbar {
     width: 8px;
@@ -138,7 +388,7 @@ html,
 body {
   background-color: var(--mimir-bg);
   color: var(--mimir-text);
-  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: var(--mimir-font-sans);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -149,12 +399,12 @@ body {
 }
 
 .font-display {
-  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+  font-family: var(--mimir-font-display);
   letter-spacing: -0.01em;
 }
 
 .font-tabular {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-family: var(--mimir-font-mono);
   font-variant-numeric: tabular-nums;
 }
 
@@ -222,4 +472,13 @@ a:focus-visible {
   padding: 0;
   border: 0;
   white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+  .mimir-input,
+  dialog:modal,
+  main section,
+  main article {
+    border: 1px solid ButtonBorder;
+  }
 }

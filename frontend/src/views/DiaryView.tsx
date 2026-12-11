@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Plus } from "lucide-react";
 import { RecordCard } from "../components/RecordCard";
 import { RecordModal } from "../components/RecordModal";
+import { useI18n } from "../i18n/I18nContext";
 import { api } from "../lib/api";
 import type { RecordItem } from "../types/api";
 
@@ -13,6 +14,7 @@ interface DiaryViewProps {
 }
 
 export function DiaryView({ onOpenPerson }: DiaryViewProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [diaryFilter, setDiaryFilter] = useState<DiaryFilter>("all");
   const [recordModalOpen, setRecordModalOpen] = useState(false);
@@ -72,12 +74,12 @@ export function DiaryView({ onOpenPerson }: DiaryViewProps) {
   });
 
   return (
-    <div className="space-y-5 pb-28 md:pb-6">
+    <div className="space-y-5 pb-32 md:pb-6">
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div className="flex items-center gap-2.5">
           <BookOpen className="h-5 w-5 text-[var(--mimir-accent)]" />
           <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
-            Diario &amp; Sfoghi
+            {t("diary_title")}
           </h1>
         </div>
 
@@ -90,7 +92,7 @@ export function DiaryView({ onOpenPerson }: DiaryViewProps) {
               className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:w-auto"
             >
               <Plus className="h-4 w-4" />
-              <span>Nuovo record</span>
+              <span>{t("diary_newRecord")}</span>
             </button>
           </div>
         </div>
@@ -99,11 +101,11 @@ export function DiaryView({ onOpenPerson }: DiaryViewProps) {
       {/* Minimal Hairline Filter Tabs */}
       <div className="flex items-center gap-1 overflow-x-auto border-b border-[var(--mimir-border)]">
         {[
-          { id: "all", label: "Tutti" },
-          { id: "rant", label: "Sfoghi (rant)" },
-          { id: "gifts", label: "Regali" },
-          { id: "facts", label: "Fatti & Note" },
-          { id: "unlinked", label: "Senza persona" },
+          { id: "all", label: t("diary_filterAll") },
+          { id: "rant", label: t("diary_filterRants") },
+          { id: "gifts", label: t("diary_filterGifts") },
+          { id: "facts", label: t("diary_filterFacts") },
+          { id: "unlinked", label: t("diary_filterUnlinked") },
         ].map((chip) => {
           const active = diaryFilter === chip.id;
           return (
@@ -127,10 +129,10 @@ export function DiaryView({ onOpenPerson }: DiaryViewProps) {
       </div>
 
       {recordsQuery.isLoading ? (
-        <p className="text-sm text-[var(--mimir-muted)]">Caricamento diario...</p>
+        <p className="text-sm text-[var(--mimir-muted)]">{t("diary_loading")}</p>
       ) : diaryRecords.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--mimir-border)] p-10 text-center text-sm text-[var(--mimir-muted)]">
-          Nessun record o sfogo trovato con questo filtro.
+          {t("diary_empty")}
         </div>
       ) : (
         <div className="grid gap-3 md:grid-cols-2">

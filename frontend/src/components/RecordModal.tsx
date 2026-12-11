@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { ModalDialog } from "./ModalDialog";
+import { useI18n } from "../i18n/I18nContext";
 import type { Person, RecordItem } from "../types/api";
+import { ModalDialog } from "./ModalDialog";
 
 interface RecordModalProps {
   open: boolean;
@@ -23,6 +24,7 @@ export function RecordModal({
   onSave,
   idPrefix,
 }: RecordModalProps) {
+  const { t } = useI18n();
   const [rKind, setRKind] = useState("note");
   const [rPersonId, setRPersonId] = useState("");
   const [rTitle, setRTitle] = useState("");
@@ -56,10 +58,10 @@ export function RecordModal({
 
   const peopleById = new Map(allPeople.map((p) => [p.id, p]));
   const modalTitle = editingRecord
-    ? "Modifica record"
+    ? t("record_modalEdit")
     : rPersonId && peopleById.has(rPersonId)
-      ? `Nuovo record per ${peopleById.get(rPersonId)!.display_name}`
-      : "Nuovo record / sfogo";
+      ? t("record_modalNewFor", { name: peopleById.get(rPersonId)!.display_name })
+      : t("record_modalNew");
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -103,7 +105,7 @@ export function RecordModal({
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label htmlFor={`${idPrefix}-person`} className="mb-1.5 block text-sm font-medium">
-            Persona collegata (opzionale)
+            {t("record_linkedPersonOptional")}
           </label>
           <select
             id={`${idPrefix}-person`}
@@ -111,7 +113,7 @@ export function RecordModal({
             onChange={(e) => setRPersonId(e.target.value)}
             className="mimir-input min-h-12 w-full rounded-xl px-3"
           >
-            <option value="">Nessuna persona (nota / sfogo generico)</option>
+            <option value="">{t("record_noPersonOption")}</option>
             {allPeople.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.display_name}
@@ -123,7 +125,7 @@ export function RecordModal({
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor={`${idPrefix}-kind`} className="mb-1.5 block text-sm font-medium">
-              Tipo
+              {t("record_kindLabel")}
             </label>
             <select
               id={`${idPrefix}-kind`}
@@ -131,17 +133,17 @@ export function RecordModal({
               onChange={(e) => setRKind(e.target.value)}
               className="mimir-input min-h-12 w-full rounded-xl px-3"
             >
-              <option value="note">Nota</option>
-              <option value="fact">Fatto</option>
-              <option value="preference">Preferenza</option>
-              <option value="gift_given">Regalo fatto</option>
-              <option value="gift_idea">Idea regalo</option>
-              <option value="rant">Sfogo (Rant)</option>
+              <option value="note">{t("record_kindNote")}</option>
+              <option value="fact">{t("record_kindFact")}</option>
+              <option value="preference">{t("record_kindPreference")}</option>
+              <option value="gift_given">{t("record_kindGiftGiven")}</option>
+              <option value="gift_idea">{t("record_kindGiftIdea")}</option>
+              <option value="rant">{t("record_kindRant")}</option>
             </select>
           </div>
           <div>
             <label htmlFor={`${idPrefix}-date`} className="mb-1.5 block text-sm font-medium">
-              Data episodio/regalo
+              {t("record_dateLabel")}
             </label>
             <input
               id={`${idPrefix}-date`}
@@ -155,7 +157,7 @@ export function RecordModal({
 
         <div>
           <label htmlFor={`${idPrefix}-title`} className="mb-1.5 block text-sm font-medium">
-            Titolo
+            {t("inbox_titleLabel")}
           </label>
           <input
             id={`${idPrefix}-title`}
@@ -174,7 +176,7 @@ export function RecordModal({
               htmlFor={`${idPrefix}-anger`}
               className="mb-1.5 flex items-center justify-between text-sm font-medium"
             >
-              <span>Livello rabbia</span>
+              <span>{t("record_angerLevel")}</span>
               <span className="font-tabular text-xs font-semibold text-[var(--mimir-danger)]">
                 {rAnger}/5
               </span>
@@ -194,7 +196,7 @@ export function RecordModal({
         {rKind.startsWith("gift") ? (
           <div>
             <label htmlFor={`${idPrefix}-occ`} className="mb-1.5 block text-sm font-medium">
-              Occasione (es. Compleanno, Natale)
+              {t("record_occasionPlaceholder")}
             </label>
             <input
               id={`${idPrefix}-occ`}
@@ -208,7 +210,7 @@ export function RecordModal({
 
         <div>
           <label htmlFor={`${idPrefix}-summary`} className="mb-1.5 block text-sm font-medium">
-            Dettagli / Verbale
+            {t("record_detailsLabel")}
           </label>
           <textarea
             id={`${idPrefix}-summary`}
@@ -225,14 +227,14 @@ export function RecordModal({
             onClick={onClose}
             className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold text-[var(--mimir-text)] transition hover:bg-[var(--mimir-surface-2)]"
           >
-            Annulla
+            {t("common_cancel")}
           </button>
           <button
             type="submit"
             disabled={isPending}
             className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
           >
-            {editingRecord ? "Salva modifiche" : "Salva"}
+            {editingRecord ? t("common_saveChanges") : t("common_save")}
           </button>
         </div>
       </form>

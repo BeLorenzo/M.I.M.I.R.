@@ -19,6 +19,7 @@ from app.models.event import Event
 from app.models.push import NotificationLog, PushSubscription
 from app.models.recording import Recording
 from app.models.task import Task
+from app.services.i18n import get_active_language, get_push_text, get_task_group_label
 
 logger = logging.getLogger("mimir.web_push")
 
@@ -53,9 +54,9 @@ def get_web_push_config_status() -> tuple[bool, str | None]:
     if _push_provider_override is not None:
         return True, None
     if not settings.web_push_enabled:
-        return False, "Notifiche Web Push disabilitate (WEB_PUSH_ENABLED=false)"
+        return False, "Web Push notifications disabled (WEB_PUSH_ENABLED=false)"
     if not settings.vapid_public_key.strip() or not settings.vapid_private_key.strip():
-        return False, "Chiavi VAPID non configurate (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY)"
+        return False, "VAPID keys not configured (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY)"
     return True, None
 
 
@@ -220,6 +221,7 @@ async def dispatch_due_reminders(
     lead_delta = timedelta(minutes=max(1, settings.reminder_lead_minutes))
     window_end_utc = now_utc + lead_delta
 
+    active_lang = await get_active_language(db)
     events_notified = 0
     tasks_notified = 0
 
@@ -243,7 +245,7 @@ async def dispatch_due_reminders(
             body_parts.append(ev.location)
         res = await send_push_notification(
             db,
-            title=f"Tra poco: {ev.title}",
+            title=get_push_text("event_soon", active_lang, title=ev.title),
             body=" · ".join(body_parts),
             category="event_due",
             target_url="/?tab=agenda",
@@ -285,14 +287,20 @@ async def dispatch_due_reminders(
         if not should_notify:
             continue
 
+        group_label = get_task_group_label(task.list_group, active_lang)
         body_text = (
-            f"[{task.list_group}] Scade oggi"
+            get_push_text("task_due_today", active_lang, group=group_label)
             if is_eod_day_task
-            else f"[{task.list_group}] Scade alle {due_local.strftime('%H:%M')}"
+            else get_push_text(
+                "task_due_at",
+                active_lang,
+                group=group_label,
+                time=due_local.strftime("%H:%M"),
+            )
         )
         res = await send_push_notification(
             db,
-            title=f"Scadenza task: {task.title}",
+            title=get_push_text("task_due_title", active_lang, title=task.title),
             body=body_text,
             category="task_due",
             target_url="/?tab=tasks",
@@ -311,6 +319,7 @@ async def notify_recording_finished(
     staged_count: int,
     auto_count: int,
     provider: PushProvider | None = None,
+    language: str | None = None,
 ) -> dict[str, int]:
     """Send Web Push notification when a voice recording finishes processing (or fails)."""
     if provider is None and _push_provider_override is None:
@@ -318,19 +327,26 @@ async def notify_recording_finished(
         if not configured:
             return {"sent": 0, "failed": 0, "skipped": 1}
 
+    active_lang = language or await get_active_language(db)
     if recording.status == "failed":
-        title = "M.I.M.I.R. — Errore analisi vocale"
-        body = (recording.error_message or "Elaborazione non riuscita")[:180]
+        title = get_push_text("rec_error_title", active_lang)
+        body = (recording.error_message or get_push_text("rec_error_body", active_lang))[:180]
         target_url = "/?tab=home"
     elif staged_count > 0:
-        title = f"M.I.M.I.R. — {staged_count} conferme in Inbox"
+        title = get_push_text("rec_inbox_title", active_lang, count=staged_count)
         summary_snippet = (recording.summary or "").strip()
-        prefix = f"{auto_count} auto-salvati · " if auto_count > 0 else ""
-        body = f"{prefix}{summary_snippet}"[:180] or "Apri Inbox per confermare."
+        prefix = (
+            get_push_text("rec_auto_prefix", active_lang, count=auto_count)
+            if auto_count > 0
+            else ""
+        )
+        body = f"{prefix}{summary_snippet}"[:180] or get_push_text(
+            "rec_inbox_fallback", active_lang
+        )
         target_url = "/?tab=inbox"
     else:
-        title = f"M.I.M.I.R. — Vocale elaborato ({auto_count} salvati)"
-        body = ((recording.summary or "").strip() or "Analisi completata.")[:180]
+        title = get_push_text("rec_done_title", active_lang, count=auto_count)
+        body = ((recording.summary or "").strip() or get_push_text("rec_done_fallback", active_lang))[:180]
         target_url = "/?tab=home"
 
     return await send_push_notification(

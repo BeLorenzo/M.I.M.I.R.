@@ -1,25 +1,31 @@
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.models.task import Task
 from app.schemas.common import Embedding768, VectorSearchRequest
+from app.services.i18n import normalize_list_group
 
-ListGroup = Literal["spesa", "casa", "lavoro", "generale"]
+ListGroup = Literal["groceries", "home", "work", "general"]
 
 
 class TaskCreate(BaseModel):
     title: str = Field(min_length=1, max_length=500)
     notes: str | None = None
-    list_group: ListGroup = "generale"
+    list_group: ListGroup = "general"
     due_at: datetime | None = None
     priority: int = Field(default=0, ge=0, le=2)
     is_completed: bool = False
     person_id: uuid.UUID | None = None
     source_recording_id: uuid.UUID | None = None
     embedding: Embedding768 | None = None
+
+    @field_validator("list_group", mode="before")
+    @classmethod
+    def _normalize_list_group(cls, value: Any) -> Any:
+        return normalize_list_group(value)
 
 
 class TaskUpdate(BaseModel):
@@ -31,6 +37,13 @@ class TaskUpdate(BaseModel):
     is_completed: bool | None = None
     person_id: uuid.UUID | None = None
     embedding: Embedding768 | None = None
+
+    @field_validator("list_group", mode="before")
+    @classmethod
+    def _normalize_list_group(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        return normalize_list_group(value)
 
 
 class TaskOut(BaseModel):
