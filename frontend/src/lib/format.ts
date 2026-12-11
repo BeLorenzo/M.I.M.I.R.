@@ -145,3 +145,45 @@ export function formatTaskDue(
     tone: diffMs <= 3 * 24 * 60 * 60 * 1000 ? "soon" : "upcoming",
   };
 }
+
+export interface AgendaDayGroup {
+  key: string;
+  heading: string;
+  isToday: boolean;
+  isPastDay: boolean;
+}
+
+export function formatAgendaDayGroup(iso: string): AgendaDayGroup {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) {
+    return {
+      key: iso || "invalid",
+      heading: iso || "—",
+      isToday: false,
+      isPastDay: false,
+    };
+  }
+
+  const key = romeDateKeyFormatter.format(d);
+  const todayStr = romeDateKeyFormatter.format(new Date());
+  const [y, m, day] = todayStr.split("-").map(Number);
+  const tomorrowStr = romeDateKeyFormatter.format(new Date(Date.UTC(y, m - 1, day + 1, 12, 0, 0)));
+  const yesterdayStr = romeDateKeyFormatter.format(new Date(Date.UTC(y, m - 1, day - 1, 12, 0, 0)));
+
+  const isToday = key === todayStr;
+  const isPastDay = key < todayStr;
+
+  let heading: string;
+  if (isToday) {
+    heading = "Oggi";
+  } else if (key === tomorrowStr) {
+    heading = "Domani";
+  } else if (key === yesterdayStr) {
+    heading = "Ieri";
+  } else {
+    const raw = shortDateFormatter.format(d);
+    heading = raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : key;
+  }
+
+  return { key, heading, isToday, isPastDay };
+}

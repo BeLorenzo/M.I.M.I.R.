@@ -145,8 +145,20 @@ export function App() {
 
   if (isOnline && authQuery.isLoading) {
     return (
-      <div className="flex min-h-dvh items-center justify-center text-sm text-[var(--mimir-muted)]">
-        Verifica sessione M.I.M.I.R...
+      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-[var(--mimir-bg)] px-6 text-center">
+        <img
+          src="/icons/icon.svg"
+          alt=""
+          className="h-12 w-12 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-1.5 opacity-90"
+        />
+        <div className="space-y-1">
+          <p className="font-display text-2xl tracking-wide text-[var(--mimir-text)]">
+            M.I.M.I.R.
+          </p>
+          <p className="text-xs tracking-wide text-[var(--mimir-muted)]">
+            Verifica sessione M.I.M.I.R...
+          </p>
+        </div>
       </div>
     );
   }

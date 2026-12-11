@@ -108,51 +108,62 @@ export function IdeasView() {
   const ideas = ideasQuery.data ?? [];
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Lightbulb className="h-5 w-5 text-amber-400" />
-          <h1 className="text-xl font-bold">Idee &amp; Filtro Anti-Fuffa</h1>
-        </div>
-        <button
-          type="button"
-          onClick={openNew}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Nuova idea</span>
-        </button>
+    <div className="space-y-5 pb-28 md:pb-6">
+      <div className="flex items-center gap-2.5">
+        <Lightbulb className="h-5 w-5 text-[var(--mimir-accent)]" />
+        <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
+          Idee &amp; Filtro Anti-Fuffa
+        </h1>
       </div>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <search className="relative flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mimir-muted)]" />
-          <input
-            type="search"
-            aria-label="Cerca idee"
-            placeholder="Cerca nelle idee (FTS italiano)..."
-            value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] pl-10 pr-3.5 text-sm"
-          />
-        </search>
+      {/* Thumb-First Dock (Search + Nuova idea) */}
+      <div className="mimir-dock fixed inset-x-0 bottom-0 z-20 px-3.5 pt-2.5 md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+        <div className="mx-auto flex max-w-5xl items-center gap-2 md:justify-between">
+          <search className="relative flex-1 md:max-w-sm">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mimir-muted)]" />
+            <input
+              type="search"
+              aria-label="Cerca idee"
+              placeholder="Cerca nelle idee (FTS italiano)..."
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              className="mimir-input min-h-11 w-full rounded-xl pl-10 pr-3.5 text-sm"
+            />
+          </search>
 
-        <div className="flex flex-wrap gap-1.5">
-          {STATUS_TABS.map((tab) => (
+          <button
+            type="button"
+            onClick={openNew}
+            className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:px-4"
+          >
+            <Plus className="h-4 w-4" />
+            <span>Nuova idea</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Minimal Hairline Status Tabs */}
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-[var(--mimir-border)]">
+        {STATUS_TABS.map((tab) => {
+          const active = statusFilter === tab.id;
+          return (
             <button
               key={tab.id}
               type="button"
               onClick={() => setStatusFilter(tab.id)}
-              className={`min-h-10 rounded-xl px-3 text-xs font-semibold ${
-                statusFilter === tab.id
-                  ? "bg-[var(--mimir-accent)] text-white"
-                  : "border border-[var(--mimir-border)] bg-[var(--mimir-surface)] text-[var(--mimir-muted)]"
+              className={`relative min-h-11 shrink-0 px-3.5 text-xs font-semibold transition-colors ${
+                active
+                  ? "text-[var(--mimir-accent)]"
+                  : "text-[var(--mimir-muted)] hover:text-[var(--mimir-text)]"
               }`}
             >
-              {tab.label}
+              <span>{tab.label}</span>
+              {active ? (
+                <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--mimir-accent)]" />
+              ) : null}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
       {ideasQuery.isLoading ? (
@@ -166,22 +177,24 @@ export function IdeasView() {
           {ideas.map((idea) => (
             <article
               key={idea.id}
-              className="flex flex-col justify-between rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm"
+              className="flex flex-col justify-between rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5"
             >
-              <div className="space-y-3">
+              <div className="space-y-3.5">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <h2 className="text-base font-bold">{idea.title}</h2>
+                  <div className="min-w-0">
+                    <h2 className="font-display text-xl font-normal leading-snug sm:text-2xl">
+                      {idea.title}
+                    </h2>
                     {idea.summary ? (
                       <p className="mt-1 text-sm text-[var(--mimir-muted)]">{idea.summary}</p>
                     ) : null}
                   </div>
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-0.5">
                     <button
                       type="button"
                       onClick={() => openEdit(idea)}
                       aria-label={`Modifica ${idea.title}`}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface-2)]"
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
                     >
                       <Edit3 className="h-4 w-4" />
                     </button>
@@ -189,7 +202,7 @@ export function IdeasView() {
                       type="button"
                       onClick={() => deleteMutation.mutate(idea.id)}
                       aria-label={`Elimina ${idea.title}`}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] hover:text-rose-500"
+                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:text-[var(--mimir-danger)]"
                     >
                       <Trash2 className="h-4 w-4" />
                     </button>
@@ -197,41 +210,49 @@ export function IdeasView() {
                 </div>
 
                 {idea.details ? (
-                  <p className="whitespace-pre-line text-sm text-[var(--mimir-text)]/90">
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-[var(--mimir-text)]/90">
                     {idea.details}
                   </p>
                 ) : null}
 
                 {idea.ai_critique ? (
-                  <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5">
-                    <div className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-amber-500">
+                  <div className="rounded-r-xl border-l-2 border-[var(--mimir-accent)] bg-[var(--mimir-well)] px-4 py-3">
+                    <div className="mb-1 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--mimir-accent)]">
                       <Flame className="h-3.5 w-3.5" />
                       <span>Valutazione Critica AI</span>
                     </div>
-                    <p className="text-sm leading-relaxed">{idea.ai_critique}</p>
+                    <p className="text-sm leading-relaxed text-[var(--mimir-text)]">
+                      {idea.ai_critique}
+                    </p>
                   </div>
                 ) : null}
 
                 {idea.next_steps && idea.next_steps.length > 0 ? (
                   <div>
-                    <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--mimir-muted)]">
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--mimir-muted)]">
                       Prossimi passi concreti
                     </p>
-                    <ul className="list-inside list-disc space-y-1 text-sm">
+                    <ul className="space-y-1.5 text-sm">
                       {idea.next_steps.map((step, i) => (
-                        <li key={i}>{step}</li>
+                        <li key={i} className="flex items-start gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--mimir-accent)]"
+                          />
+                          <span className="leading-relaxed">{step}</span>
+                        </li>
                       ))}
                     </ul>
                   </div>
                 ) : null}
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mimir-border)] pt-3">
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--mimir-border-subtle)] pt-3.5">
                 <div className="flex flex-wrap gap-1.5">
                   {(idea.tags || []).map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-full bg-[var(--mimir-surface-2)] px-2.5 py-0.5 text-xs text-[var(--mimir-muted)]"
+                      className="font-tabular rounded-full border border-[var(--mimir-border-subtle)] bg-[var(--mimir-well)] px-2.5 py-0.5 text-xs text-[var(--mimir-muted)]"
                     >
                       #{tag}
                     </span>
@@ -247,7 +268,7 @@ export function IdeasView() {
                       nextStatus: e.target.value as IdeaStatus,
                     })
                   }
-                  className="min-h-10 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-2.5 text-xs font-semibold"
+                  className="mimir-input font-tabular min-h-10 rounded-xl px-2.5 text-xs font-semibold"
                 >
                   <option value="active">active</option>
                   <option value="parked">parked</option>
@@ -277,7 +298,7 @@ export function IdeasView() {
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input min-h-12 w-full rounded-xl px-3"
             />
           </div>
           <div>
@@ -289,7 +310,7 @@ export function IdeasView() {
               type="text"
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input min-h-12 w-full rounded-xl px-3"
             />
           </div>
           <div>
@@ -301,7 +322,7 @@ export function IdeasView() {
               rows={2}
               value={details}
               onChange={(e) => setDetails(e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
+              className="mimir-input w-full rounded-xl p-3"
             />
           </div>
           <div>
@@ -313,7 +334,7 @@ export function IdeasView() {
               rows={2}
               value={critique}
               onChange={(e) => setCritique(e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
+              className="mimir-input w-full rounded-xl p-3"
             />
           </div>
           <div>
@@ -325,7 +346,7 @@ export function IdeasView() {
               rows={2}
               value={stepsText}
               onChange={(e) => setStepsText(e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
+              className="mimir-input w-full rounded-xl p-3"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -338,7 +359,7 @@ export function IdeasView() {
                 type="text"
                 value={tagsText}
                 onChange={(e) => setTagsText(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input min-h-12 w-full rounded-xl px-3"
               />
             </div>
             <div>
@@ -349,7 +370,7 @@ export function IdeasView() {
                 id="idea-status"
                 value={status}
                 onChange={(e) => setStatus(e.target.value as IdeaStatus)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input min-h-12 w-full rounded-xl px-3"
               >
                 <option value="active">active</option>
                 <option value="parked">parked</option>
@@ -362,14 +383,14 @@ export function IdeasView() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold"
+              className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold hover:bg-[var(--mimir-surface-2)]"
             >
               Annulla
             </button>
             <button
               type="submit"
               disabled={saveMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-white"
+              className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
             >
               Salva
             </button>

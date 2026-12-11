@@ -1,10 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle,
   Calendar,
-  CheckCircle2,
-  Clock,
   Edit3,
   MapPin,
   Plus,
@@ -14,7 +11,13 @@ import {
 } from "lucide-react";
 import { ModalDialog } from "../components/ModalDialog";
 import { api } from "../lib/api";
-import { formatDateTime, fromDatetimeLocalValue, toDatetimeLocalValue } from "../lib/format";
+import {
+  formatAgendaDayGroup,
+  formatDateTime,
+  formatTime,
+  fromDatetimeLocalValue,
+  toDatetimeLocalValue,
+} from "../lib/format";
 import type { EventItem } from "../types/api";
 
 interface AgendaViewProps {
@@ -137,28 +140,49 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
     : allEvents.filter((ev) => new Date(ev.end_at).getTime() >= nowMs);
   const calStatus = calendarStatusQuery.data;
 
-  const renderSyncPill = (syncStatus: EventItem["sync_status"]) => {
+  // Group chronologically by Rome calendar day
+  const groupedDays: Array<{
+    key: string;
+    heading: string;
+    isToday: boolean;
+    isPastDay: boolean;
+    events: EventItem[];
+  }> = [];
+  const daysByKey = new Map<string, (typeof groupedDays)[number]>();
+
+  for (const ev of visibleEvents) {
+    const group = formatAgendaDayGroup(ev.start_at);
+    let bucket = daysByKey.get(group.key);
+    if (!bucket) {
+      bucket = { ...group, events: [] };
+      daysByKey.set(group.key, bucket);
+      groupedDays.push(bucket);
+    }
+    bucket.events.push(ev);
+  }
+
+  const renderSyncIndicator = (syncStatus: EventItem["sync_status"]) => {
     if (!syncStatus) return null;
     if (syncStatus === "synced") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-500">
-          <CheckCircle2 className="h-3 w-3" />
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--mimir-muted)]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mimir-success)]" />
           <span>Sync OK</span>
         </span>
       );
     }
     if (syncStatus === "pending_push" || syncStatus === "pending_delete") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-500">
-          <Clock className="h-3 w-3" />
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--mimir-warning)]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mimir-warning)]" />
           <span>In attesa</span>
         </span>
       );
     }
     if (syncStatus === "error") {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/15 px-2 py-0.5 text-[11px] font-medium text-rose-500">
-          <AlertTriangle className="h-3 w-3" />
+        <span className="inline-flex items-center gap-1.5 text-xs text-[var(--mimir-danger)]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[var(--mimir-danger)]" />
           <span>Errore sync</span>
         </span>
       );
@@ -166,65 +190,90 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
     return null;
   };
 
+  const hasCalendarError = Boolean(calStatus?.last_error || (calStatus?.error_count ?? 0) > 0);
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+    <div className="space-y-6 pb-28 md:pb-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-2.5">
           <Calendar className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h1 className="text-xl font-bold">Agenda Eventi</h1>
+          <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">Agenda</h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
-          {pastCount > 0 ? (
-            <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-3 text-xs font-medium text-[var(--mimir-muted)]">
-              <input
-                type="checkbox"
-                checked={showPast}
-                onChange={(e) => setShowPast(e.target.checked)}
-                className="h-4 w-4 rounded"
-              />
-              <span>Mostra passati ({pastCount})</span>
-            </label>
-          ) : null}
+        {/* Thumb-First Dock on mobile; inline toolbar on md+ */}
+        <div className="mimir-dock fixed inset-x-0 bottom-0 z-20 px-3.5 pt-2.5 md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+          <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 md:justify-end">
+            {pastCount > 0 ? (
+              <label className="inline-flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-3 text-xs font-medium text-[var(--mimir-muted)] transition hover:border-[var(--mimir-accent)]/50">
+                <input
+                  type="checkbox"
+                  checked={showPast}
+                  onChange={(e) => setShowPast(e.target.checked)}
+                  className="h-4 w-4 rounded"
+                />
+                <span>Passati ({pastCount})</span>
+              </label>
+            ) : null}
 
-          <button
-            type="button"
-            onClick={openNewEvent}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
-          >
-            <Plus className="h-4 w-4" />
-            <span>Nuovo evento</span>
-          </button>
+            {calStatus?.configured ? (
+              <button
+                type="button"
+                onClick={() => syncMutation.mutate()}
+                disabled={syncMutation.isPending}
+                aria-label="Sincronizza ora"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-3 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] disabled:opacity-50"
+              >
+                <RefreshCw
+                  className={`h-3.5 w-3.5 text-[var(--mimir-accent)] ${
+                    syncMutation.isPending ? "animate-spin" : ""
+                  }`}
+                />
+                <span>
+                  {syncMutation.isPending ? (
+                    "Sincronizzo..."
+                  ) : (
+                    <>
+                      Sincronizza<span className="hidden sm:inline"> ora</span>
+                    </>
+                  )}
+                </span>
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={openNewEvent}
+              className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:flex-none"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Nuovo evento</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Google Calendar Sync Bar */}
+      {/* Compact 1-line Google Calendar Sync Status Bar */}
       {calStatus ? (
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-4 py-3 text-xs shadow-sm">
-          <div className="flex flex-wrap items-center gap-2.5">
-            {calStatus.configured ? (
+        <section className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-4 py-2.5 text-xs">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-2 font-medium text-[var(--mimir-text)]">
               <span
-                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-semibold ${
-                  calStatus.last_error || calStatus.error_count > 0
-                    ? "bg-rose-500/15 text-rose-500"
-                    : "bg-emerald-500/15 text-emerald-500"
+                className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                  !calStatus.configured
+                    ? "bg-[var(--mimir-muted)]"
+                    : hasCalendarError
+                      ? "bg-[var(--mimir-danger)]"
+                      : "bg-[var(--mimir-success)]"
                 }`}
-              >
-                {calStatus.last_error || calStatus.error_count > 0 ? (
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                ) : (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                )}
-                <span>Google Calendar: {calStatus.calendar_id ?? "Attivo"}</span>
+              />
+              <span>
+                {calStatus.configured
+                  ? `Google Calendar · ${calStatus.calendar_id ?? "Attivo"}`
+                  : "Google Calendar non configurato"}
               </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-500/15 px-2.5 py-1 font-semibold text-[var(--mimir-muted)]">
-                <Clock className="h-3.5 w-3.5" />
-                <span>Google Calendar non configurato</span>
-              </span>
-            )}
+            </span>
 
-            <span className="text-[var(--mimir-muted)]">
+            <span className="font-tabular text-[var(--mimir-muted)]">
               {calStatus.configured
                 ? calStatus.last_pull_at
                   ? `Ultimo pull: ${formatDateTime(calStatus.last_pull_at)}`
@@ -233,41 +282,29 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
             </span>
 
             {calStatus.pending_count > 0 ? (
-              <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-amber-500">
+              <span className="font-tabular font-medium text-[var(--mimir-warning)]">
                 {calStatus.pending_count} in coda push
               </span>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-3">
             {syncMutation.isSuccess ? (
-              <span className="text-emerald-500">
+              <span className="font-tabular text-[var(--mimir-success)]">
                 +{syncMutation.data.pull.created} / ~{syncMutation.data.pull.updated} / -
                 {syncMutation.data.pull.deleted}
               </span>
             ) : null}
             {syncMutation.isError ? (
-              <span className="text-rose-500">
+              <span className="text-[var(--mimir-danger)]">
                 {syncMutation.error instanceof Error ? syncMutation.error.message : "Errore sync"}
               </span>
-            ) : null}
-            {calStatus.configured ? (
-              <button
-                type="button"
-                onClick={() => syncMutation.mutate()}
-                disabled={syncMutation.isPending}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 font-semibold hover:border-[var(--mimir-accent)] disabled:opacity-50"
-              >
-                <RefreshCw
-                  className={`h-3.5 w-3.5 ${syncMutation.isPending ? "animate-spin" : ""}`}
-                />
-                <span>{syncMutation.isPending ? "Sincronizzo..." : "Sincronizza ora"}</span>
-              </button>
             ) : null}
           </div>
         </section>
       ) : null}
 
+      {/* Editorial Timeline */}
       {eventsQuery.isLoading ? (
         <p className="text-sm text-[var(--mimir-muted)]">Caricamento eventi...</p>
       ) : visibleEvents.length === 0 ? (
@@ -277,88 +314,126 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
             : "Nessun evento in agenda."}
         </div>
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {visibleEvents.map((ev) => {
-            const isPast = new Date(ev.end_at).getTime() < nowMs;
-            return (
-              <article
-                key={ev.id}
-                className={`rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-4 shadow-sm ${
-                  isPast ? "opacity-65" : ""
-                }`}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="font-semibold">{ev.title}</h2>
-                      <span className="rounded-full bg-[var(--mimir-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--mimir-muted)]">
-                        {ev.source === "google_calendar" ? "Google Calendar" : "App"}
-                      </span>
-                      {renderSyncPill(ev.sync_status)}
-                      {isPast ? (
-                        <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[11px] font-semibold text-[var(--mimir-muted)]">
-                          Passato
-                        </span>
-                      ) : null}
-                    </div>
+        <div className="space-y-8">
+          {groupedDays.map((day) => (
+            <section key={day.key}>
+              <div className="mb-3.5 flex items-baseline justify-between gap-2">
+                <h2
+                  className={`font-display text-xl italic sm:text-2xl ${
+                    day.isToday
+                      ? "text-[var(--mimir-accent)]"
+                      : day.isPastDay
+                        ? "text-[var(--mimir-muted)]"
+                        : "text-[var(--mimir-text)]"
+                  }`}
+                >
+                  {day.heading}
+                </h2>
+                <span className="font-tabular text-xs text-[var(--mimir-muted)]">
+                  {day.events.length} {day.events.length === 1 ? "evento" : "eventi"}
+                </span>
+              </div>
 
-                    <p className="mt-1 text-xs text-[var(--mimir-muted)]">
-                      {formatDateTime(ev.start_at)} → {formatDateTime(ev.end_at)}
-                    </p>
+              <div className="relative ml-2 space-y-5 border-l border-[var(--mimir-border)] pl-5">
+                {day.events.map((ev) => {
+                  const isPast = new Date(ev.end_at).getTime() < nowMs;
+                  const sameDay =
+                    formatAgendaDayGroup(ev.start_at).key === formatAgendaDayGroup(ev.end_at).key;
+                  const timeRange = sameDay
+                    ? `${formatTime(ev.start_at)} – ${formatTime(ev.end_at)}`
+                    : `${formatDateTime(ev.start_at)} – ${formatDateTime(ev.end_at)}`;
 
-                    {ev.location ? (
-                      <p className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--mimir-muted)]">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" />
-                        <span>{ev.location}</span>
-                      </p>
-                    ) : null}
+                  return (
+                    <article
+                      key={ev.id}
+                      className={`relative border-b border-[var(--mimir-border-subtle)] pb-4 last:border-b-0 last:pb-0 ${
+                        isPast ? "opacity-65" : ""
+                      }`}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full ring-4 ring-[var(--mimir-bg)] ${
+                          isPast ? "bg-[var(--mimir-muted)]" : "bg-[var(--mimir-accent)]"
+                        }`}
+                      />
 
-                    {ev.description ? (
-                      <p className="mt-2 text-sm text-[var(--mimir-muted)]">{ev.description}</p>
-                    ) : null}
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <span className="font-tabular text-xs font-medium text-[var(--mimir-text)]">
+                              {timeRange}
+                            </span>
+                            <span className="text-xs text-[var(--mimir-muted)]">
+                              {ev.source === "google_calendar" ? "Google Calendar" : "App"}
+                            </span>
+                            {renderSyncIndicator(ev.sync_status)}
+                            {isPast ? (
+                              <span className="text-xs text-[var(--mimir-muted)]">· Passato</span>
+                            ) : null}
+                          </div>
 
-                    {ev.people.length > 0 ? (
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {ev.people.map((link) => {
-                          const person = peopleById.get(link.person_id);
-                          return (
-                            <button
-                              key={`${link.person_id}-${link.role}`}
-                              type="button"
-                              onClick={() => onOpenPerson(link.person_id)}
-                              className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-2.5 py-0.5 text-xs font-medium hover:border-[var(--mimir-accent)] hover:text-[var(--mimir-accent)]"
-                            >
-                              <User className="h-3 w-3 text-[var(--mimir-accent)]" />
-                              <span>{person ? person.display_name : "Persona"}</span>
-                            </button>
-                          );
-                        })}
+                          <h3 className="mt-1 text-base font-semibold leading-snug text-[var(--mimir-text)]">
+                            {ev.title}
+                          </h3>
+
+                          {ev.location ? (
+                            <p className="mt-1 inline-flex items-center gap-1.5 text-xs text-[var(--mimir-muted)]">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--mimir-accent)]" />
+                              <span>{ev.location}</span>
+                            </p>
+                          ) : null}
+
+                          {ev.description ? (
+                            <p className="mt-2 text-sm leading-relaxed text-[var(--mimir-muted)]">
+                              {ev.description}
+                            </p>
+                          ) : null}
+
+                          {ev.people.length > 0 ? (
+                            <div className="mt-3 flex flex-wrap gap-1.5">
+                              {ev.people.map((link) => {
+                                const person = peopleById.get(link.person_id);
+                                return (
+                                  <button
+                                    key={`${link.person_id}-${link.role}`}
+                                    type="button"
+                                    onClick={() => onOpenPerson(link.person_id)}
+                                    className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] hover:text-[var(--mimir-accent)]"
+                                  >
+                                    <User className="h-3 w-3 text-[var(--mimir-accent)]" />
+                                    <span>{person ? person.display_name : "Persona"}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-0.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditEvent(ev)}
+                            aria-label={`Modifica ${ev.title}`}
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
+                          >
+                            <Edit3 className="h-4 w-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => deleteEventMutation.mutate(ev.id)}
+                            aria-label={`Elimina ${ev.title}`}
+                            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:text-[var(--mimir-danger)]"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
                       </div>
-                    ) : null}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => openEditEvent(ev)}
-                      aria-label={`Modifica ${ev.title}`}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface-2)]"
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteEventMutation.mutate(ev.id)}
-                      aria-label={`Elimina ${ev.title}`}
-                      className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] hover:text-rose-500"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 
@@ -380,7 +455,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
               autoFocus
               value={evTitle}
               onChange={(e) => setEvTitle(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input min-h-12 w-full rounded-xl px-3"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -394,7 +469,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                 required
                 value={evStart}
                 onChange={(e) => setEvStart(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input font-tabular min-h-12 w-full rounded-xl px-3"
               />
             </div>
             <div>
@@ -407,7 +482,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                 required
                 value={evEnd}
                 onChange={(e) => setEvEnd(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input font-tabular min-h-12 w-full rounded-xl px-3"
               />
             </div>
           </div>
@@ -420,7 +495,7 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
               type="text"
               value={evLocation}
               onChange={(e) => setEvLocation(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input min-h-12 w-full rounded-xl px-3"
             />
           </div>
           {allPeople.length > 0 ? (
@@ -436,8 +511,8 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
                       onClick={() => togglePersonSelection(person.id)}
                       className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition ${
                         selected
-                          ? "border-[var(--mimir-accent)] bg-[var(--mimir-accent)] text-white"
-                          : "border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] text-[var(--mimir-muted)]"
+                          ? "border-[var(--mimir-accent)] bg-[var(--mimir-accent)] text-[var(--mimir-accent-ink)]"
+                          : "border-[var(--mimir-border)] bg-[var(--mimir-well)] text-[var(--mimir-muted)] hover:border-[var(--mimir-accent)]/50"
                       }`}
                     >
                       <User className="h-3 w-3" />
@@ -457,21 +532,21 @@ export function AgendaView({ onOpenPerson }: AgendaViewProps) {
               rows={2}
               value={evDescription}
               onChange={(e) => setEvDescription(e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
+              className="mimir-input w-full rounded-xl p-3"
             />
           </div>
           <div className="flex justify-end gap-2.5">
             <button
               type="button"
               onClick={() => setEventModalOpen(false)}
-              className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold"
+              className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold hover:bg-[var(--mimir-surface-2)]"
             >
               Annulla
             </button>
             <button
               type="submit"
               disabled={saveEventMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-white"
+              className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
             >
               Salva
             </button>

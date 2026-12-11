@@ -1,4 +1,4 @@
-const CACHE_NAME = "mimir-shell-v4";
+const CACHE_NAME = "mimir-shell-v5";
 const DB_NAME = "mimir_offline_queue";
 const DB_VERSION = 1;
 const STORE_NAME = "pending_uploads";

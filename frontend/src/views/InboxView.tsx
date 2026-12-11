@@ -22,18 +22,18 @@ const TABLE_LABELS: Record<StagingProposal["target_table"], string> = {
 function alertStyle(severity: ProposalAlert["severity"]) {
   if (severity === "critical") {
     return {
-      cls: "border-rose-500/40 bg-rose-500/15 text-rose-400",
+      cls: "border-l-2 border-[var(--mimir-danger)] bg-[var(--mimir-well)] text-[var(--mimir-danger)]",
       Icon: ShieldAlert,
     };
   }
   if (severity === "warning") {
     return {
-      cls: "border-amber-500/40 bg-amber-500/15 text-amber-500",
+      cls: "border-l-2 border-[var(--mimir-warning)] bg-[var(--mimir-well)] text-[var(--mimir-warning)]",
       Icon: AlertTriangle,
     };
   }
   return {
-    cls: "border-sky-500/40 bg-sky-500/15 text-sky-400",
+    cls: "border-l-2 border-[var(--mimir-accent)] bg-[var(--mimir-well)] text-[var(--mimir-accent)]",
     Icon: Info,
   };
 }
@@ -96,13 +96,16 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
   };
 
   return (
-    <article className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
+    <article className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="rounded-full bg-[var(--mimir-accent)]/15 px-3 py-1 text-xs font-bold text-[var(--mimir-accent)]">
+          <span className="font-tabular text-xs font-semibold uppercase tracking-wider text-[var(--mimir-accent)]">
             {TABLE_LABELS[proposal.target_table]}
           </span>
-          <span className="rounded-full bg-[var(--mimir-surface-2)] px-2.5 py-1 text-xs font-medium text-[var(--mimir-muted)]">
+          <span className="text-[var(--mimir-border)]" aria-hidden="true">
+            ·
+          </span>
+          <span className="font-tabular text-xs uppercase tracking-wider text-[var(--mimir-muted)]">
             {proposal.action}
           </span>
         </div>
@@ -116,12 +119,14 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
             return (
               <div
                 key={`${al.type}-${idx}`}
-                className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-sm ${cls}`}
+                className={`flex items-start gap-2.5 rounded-xl px-3.5 py-2.5 text-sm ${cls}`}
               >
                 <Icon className="mt-0.5 h-4 w-4 shrink-0" />
                 <div>
-                  <span className="mr-2 text-xs font-bold uppercase">{al.type}:</span>
-                  <span>{al.message}</span>
+                  <span className="font-tabular mr-2 text-xs font-bold uppercase tracking-wider">
+                    {al.type}:
+                  </span>
+                  <span className="text-[var(--mimir-text)]">{al.message}</span>
                 </div>
               </div>
             );
@@ -141,7 +146,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.display_name ?? "")}
               onChange={(e) => updateDraft("display_name", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -153,7 +158,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.relation ?? "")}
               onChange={(e) => updateDraft("relation", e.target.value || null)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -169,7 +174,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 setAliasesText(e.target.value);
                 setDirty(true);
               }}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -182,7 +187,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               onChange={(e) =>
                 updateDraft("sentiment", e.target.value === "" ? null : Number(e.target.value))
               }
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             >
               <option value="">Non impostato</option>
               <option value="-2">-2 (Sul cazzo)</option>
@@ -201,7 +206,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 id={`target-${proposal.id}`}
                 value={String(draft.target_person_id ?? proposal.target_id ?? "")}
                 onChange={(e) => updateDraft("target_person_id", e.target.value || null)}
-                className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+                className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
               >
                 <option value="">Seleziona persona...</option>
                 {people.map((p) => (
@@ -221,7 +226,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               rows={2}
               value={String(draft.notes ?? "")}
               onChange={(e) => updateDraft("notes", e.target.value || null)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-2.5 text-sm"
+              className="mimir-input w-full rounded-xl p-2.5 text-sm"
             />
           </div>
         </div>
@@ -238,7 +243,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.title ?? "")}
               onChange={(e) => updateDraft("title", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -254,7 +259,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                   : toDatetimeLocalValue(String(draft.start_at ?? ""))
               }
               onChange={(e) => updateDraft("start_at", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input font-tabular min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -270,7 +275,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                   : toDatetimeLocalValue(String(draft.end_at ?? ""))
               }
               onChange={(e) => updateDraft("end_at", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input font-tabular min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -282,7 +287,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.location ?? "")}
               onChange={(e) => updateDraft("location", e.target.value || null)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -294,7 +299,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.description ?? "")}
               onChange={(e) => updateDraft("description", e.target.value || null)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
         </div>
@@ -311,7 +316,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.title ?? "")}
               onChange={(e) => updateDraft("title", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -322,7 +327,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               id={`t-grp-${proposal.id}`}
               value={String(draft.list_group ?? "generale")}
               onChange={(e) => updateDraft("list_group", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             >
               <option value="spesa">spesa</option>
               <option value="casa">casa</option>
@@ -338,7 +343,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               id={`t-person-${proposal.id}`}
               value={String(draft.person_id ?? "")}
               onChange={(e) => updateDraft("person_id", e.target.value || null)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             >
               <option value="">Nessuna</option>
               {people.map((p) => (
@@ -361,7 +366,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                   : toDateInputValue(typeof draft.due_at === "string" ? draft.due_at : null)
               }
               onChange={(e) => updateDraft("due_at", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input font-tabular min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -373,7 +378,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.notes ?? "")}
               onChange={(e) => updateDraft("notes", e.target.value || null)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
         </div>
@@ -390,7 +395,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               type="text"
               value={String(draft.title ?? "")}
               onChange={(e) => updateDraft("title", e.target.value)}
-              className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+              className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
             />
           </div>
           <div>
@@ -402,7 +407,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               rows={2}
               value={String(draft.ai_critique ?? "")}
               onChange={(e) => updateDraft("ai_critique", e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-2.5 text-sm"
+              className="mimir-input w-full rounded-xl p-2.5 text-sm"
             />
           </div>
         </div>
@@ -419,7 +424,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 id={`r-kind-${proposal.id}`}
                 value={String(draft.kind ?? "note")}
                 onChange={(e) => updateDraft("kind", e.target.value)}
-                className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+                className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
               >
                 <option value="gift_given">gift_given</option>
                 <option value="gift_idea">gift_idea</option>
@@ -438,7 +443,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
                 type="text"
                 value={String(draft.title ?? "")}
                 onChange={(e) => updateDraft("title", e.target.value)}
-                className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 text-sm"
+                className="mimir-input min-h-11 w-full rounded-xl px-3 text-sm"
               />
             </div>
           </div>
@@ -451,7 +456,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
               rows={2}
               value={String(draft.summary ?? "")}
               onChange={(e) => updateDraft("summary", e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-2.5 text-sm"
+              className="mimir-input w-full rounded-xl p-2.5 text-sm"
             />
           </div>
           {Array.isArray(draft.people) && draft.people.length > 0 ? (
@@ -470,7 +475,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
           type="button"
           onClick={() => onReject(proposal.id)}
           disabled={busy}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold text-rose-500 hover:bg-rose-500/10 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold text-[var(--mimir-danger)] transition hover:bg-[var(--mimir-danger-soft)] disabled:opacity-50"
         >
           <X className="h-4 w-4" />
           <span>Scarta</span>
@@ -479,7 +484,7 @@ function ProposalCard({ proposal, people, onApprove, onReject, busy }: ProposalC
           type="button"
           onClick={handleApprove}
           disabled={busy}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
         >
           <Check className="h-4 w-4" />
           <span>{dirty ? "Salva & Approva" : "Approva"}</span>
@@ -541,31 +546,37 @@ export function InboxView() {
     approveMutation.isPending || rejectMutation.isPending || approveAllMutation.isPending;
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-28 md:pb-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold">Inbox Conferme &amp; Alert</h1>
+        <div className="space-y-1">
+          <h1 className="font-display text-2xl tracking-tight text-[var(--mimir-text)] sm:text-3xl">
+            Inbox Conferme &amp; Alert
+          </h1>
           <p className="text-sm text-[var(--mimir-muted)]">
             Eventi Calendar, persone nuove/ambigue ed elementi con alert attendono il tuo OK.
           </p>
         </div>
 
         {proposals.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => {
-              if (hasAlerts) {
-                setConfirmApproveAllOpen(true);
-              } else {
-                approveAllMutation.mutate();
-              }
-            }}
-            disabled={busy}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
-          >
-            <CheckCheck className="h-4 w-4" />
-            <span>Approva tutto ({proposals.length})</span>
-          </button>
+          <div className="mimir-dock fixed inset-x-0 bottom-0 z-20 px-3.5 pt-2.5 md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+            <button
+              type="button"
+              onClick={() => {
+                if (hasAlerts) {
+                  setConfirmApproveAllOpen(true);
+                } else {
+                  approveAllMutation.mutate();
+                }
+              }}
+              disabled={busy}
+              className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50 md:w-auto md:rounded-xl"
+            >
+              <CheckCheck className="h-4 w-4" />
+              <span>
+                Approva tutto (<span className="font-tabular">{proposals.length}</span>)
+              </span>
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -606,7 +617,7 @@ export function InboxView() {
             type="button"
             autoFocus
             onClick={() => setConfirmApproveAllOpen(false)}
-            className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold"
+            className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold text-[var(--mimir-text)] transition hover:bg-[var(--mimir-surface-2)]"
           >
             Annulla
           </button>
@@ -614,7 +625,7 @@ export function InboxView() {
             type="button"
             onClick={() => approveAllMutation.mutate()}
             disabled={approveAllMutation.isPending}
-            className="min-h-11 rounded-xl bg-emerald-600 px-4 text-sm font-semibold text-white hover:bg-emerald-500"
+            className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
           >
             Approva comunque tutto
           </button>

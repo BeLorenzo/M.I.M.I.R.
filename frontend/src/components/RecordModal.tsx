@@ -102,14 +102,14 @@ export function RecordModal({
     <ModalDialog open={open} onClose={onClose} title={modalTitle}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label htmlFor={`${idPrefix}-person`} className="mb-1 block text-sm font-medium">
+          <label htmlFor={`${idPrefix}-person`} className="mb-1.5 block text-sm font-medium">
             Persona collegata (opzionale)
           </label>
           <select
             id={`${idPrefix}-person`}
             value={rPersonId}
             onChange={(e) => setRPersonId(e.target.value)}
-            className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+            className="mimir-input min-h-12 w-full rounded-xl px-3"
           >
             <option value="">Nessuna persona (nota / sfogo generico)</option>
             {allPeople.map((p) => (
@@ -122,14 +122,14 @@ export function RecordModal({
 
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor={`${idPrefix}-kind`} className="mb-1 block text-sm font-medium">
+            <label htmlFor={`${idPrefix}-kind`} className="mb-1.5 block text-sm font-medium">
               Tipo
             </label>
             <select
               id={`${idPrefix}-kind`}
               value={rKind}
               onChange={(e) => setRKind(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input min-h-12 w-full rounded-xl px-3"
             >
               <option value="note">Nota</option>
               <option value="fact">Fatto</option>
@@ -140,7 +140,7 @@ export function RecordModal({
             </select>
           </div>
           <div>
-            <label htmlFor={`${idPrefix}-date`} className="mb-1 block text-sm font-medium">
+            <label htmlFor={`${idPrefix}-date`} className="mb-1.5 block text-sm font-medium">
               Data episodio/regalo
             </label>
             <input
@@ -148,13 +148,13 @@ export function RecordModal({
               type="date"
               value={rDate}
               onChange={(e) => setRDate(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input font-tabular min-h-12 w-full rounded-xl px-3"
             />
           </div>
         </div>
 
         <div>
-          <label htmlFor={`${idPrefix}-title`} className="mb-1 block text-sm font-medium">
+          <label htmlFor={`${idPrefix}-title`} className="mb-1.5 block text-sm font-medium">
             Titolo
           </label>
           <input
@@ -164,14 +164,20 @@ export function RecordModal({
             autoFocus
             value={rTitle}
             onChange={(e) => setRTitle(e.target.value)}
-            className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+            className="mimir-input min-h-12 w-full rounded-xl px-3"
           />
         </div>
 
         {rKind === "rant" ? (
           <div>
-            <label htmlFor={`${idPrefix}-anger`} className="mb-1 block text-sm font-medium">
-              Livello rabbia ({rAnger}/5)
+            <label
+              htmlFor={`${idPrefix}-anger`}
+              className="mb-1.5 flex items-center justify-between text-sm font-medium"
+            >
+              <span>Livello rabbia</span>
+              <span className="font-tabular text-xs font-semibold text-[var(--mimir-danger)]">
+                {rAnger}/5
+              </span>
             </label>
             <input
               id={`${idPrefix}-anger`}
@@ -187,7 +193,7 @@ export function RecordModal({
 
         {rKind.startsWith("gift") ? (
           <div>
-            <label htmlFor={`${idPrefix}-occ`} className="mb-1 block text-sm font-medium">
+            <label htmlFor={`${idPrefix}-occ`} className="mb-1.5 block text-sm font-medium">
               Occasione (es. Compleanno, Natale)
             </label>
             <input
@@ -195,13 +201,13 @@ export function RecordModal({
               type="text"
               value={rOccasion}
               onChange={(e) => setROccasion(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input min-h-12 w-full rounded-xl px-3"
             />
           </div>
         ) : null}
 
         <div>
-          <label htmlFor={`${idPrefix}-summary`} className="mb-1 block text-sm font-medium">
+          <label htmlFor={`${idPrefix}-summary`} className="mb-1.5 block text-sm font-medium">
             Dettagli / Verbale
           </label>
           <textarea
@@ -209,7 +215,7 @@ export function RecordModal({
             rows={2}
             value={rSummary}
             onChange={(e) => setRSummary(e.target.value)}
-            className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
+            className="mimir-input w-full rounded-xl p-3"
           />
         </div>
 
@@ -217,14 +223,14 @@ export function RecordModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold"
+            className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold text-[var(--mimir-text)] transition hover:bg-[var(--mimir-surface-2)]"
           >
             Annulla
           </button>
           <button
             type="submit"
             disabled={isPending}
-            className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-white"
+            className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
           >
             {editingRecord ? "Salva modifiche" : "Salva"}
           </button>

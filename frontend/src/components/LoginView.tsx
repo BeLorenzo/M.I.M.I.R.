@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Eye, EyeOff, Lock, Radio, WifiOff } from "lucide-react";
+import { Eye, EyeOff, Lock } from "lucide-react";
 
 interface LoginViewProps {
   isOnline: boolean;
@@ -27,25 +27,32 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col items-center justify-center px-4 py-8">
+    <div className="flex min-h-dvh flex-col items-center justify-center bg-[var(--mimir-bg)] px-4 py-8">
       <div className="w-full max-w-sm rounded-3xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-6 shadow-xl">
         <div className="mb-6 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3">
-            <img src="/icons/icon.svg" alt="" className="h-10 w-10 rounded-xl" />
+            <img src="/icons/icon.svg" alt="" className="h-10 w-10 rounded-lg" />
             <div>
-              <h1 className="text-xl font-bold tracking-tight">M.I.M.I.R.</h1>
+              <h1 className="font-display text-2xl leading-tight tracking-wide text-[var(--mimir-text)]">
+                M.I.M.I.R.
+              </h1>
               <p className="text-xs text-[var(--mimir-muted)]">Personal Memory Hub</p>
             </div>
           </div>
 
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium ${
-              isOnline
-                ? "bg-emerald-500/15 text-emerald-500"
-                : "bg-rose-500/15 text-rose-500"
+            className={`inline-flex items-center gap-2 rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-well)] px-2.5 py-1 text-xs font-medium ${
+              isOnline ? "text-[var(--mimir-muted)]" : "text-[var(--mimir-danger)]"
             }`}
           >
-            {isOnline ? <Radio className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+            <span
+              aria-hidden="true"
+              className={`h-2 w-2 rounded-full ${
+                isOnline
+                  ? "bg-[var(--mimir-success)] shadow-[0_0_8px_var(--mimir-success)]"
+                  : "bg-[var(--mimir-danger)]"
+              }`}
+            />
             {isOnline ? "Casa Online" : "Casa Offline"}
           </span>
         </div>
@@ -70,14 +77,14 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
                   if (error) setError(null);
                 }}
                 placeholder="Inserisci password..."
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] pl-10 pr-12 text-[var(--mimir-text)]"
+                className="mimir-input min-h-12 w-full rounded-xl pl-10 pr-12"
               />
               <button
                 type="button"
                 aria-pressed={showPassword}
                 aria-label={showPassword ? "Nascondi password" : "Mostra password"}
                 onClick={() => setShowPassword((v) => !v)}
-                className="absolute right-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-[var(--mimir-text)]"
+                className="absolute right-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-[var(--mimir-muted)] transition hover:text-[var(--mimir-text)]"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -88,7 +95,7 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
             <p
               role="alert"
               aria-live="assertive"
-              className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-500"
+              className="rounded-lg border-l-2 border-[var(--mimir-danger)] bg-[var(--mimir-danger-soft)] px-3 py-2 text-sm text-[var(--mimir-danger)]"
             >
               {error}
             </p>
@@ -97,7 +104,7 @@ export function LoginView({ isOnline, onLogin }: LoginViewProps) {
           <button
             type="submit"
             disabled={submitting || !isOnline}
-            className="min-h-12 w-full rounded-xl bg-[var(--mimir-accent)] px-4 font-semibold text-white transition hover:bg-[var(--mimir-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            className="min-h-12 w-full rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {submitting ? "Accesso in corso..." : isOnline ? "Entra" : "Raspberry non raggiungibile"}
           </button>

@@ -10,9 +10,7 @@ import {
   LogOut,
   Menu,
   Mic,
-  Radio,
   Users,
-  WifiOff,
   X,
 } from "lucide-react";
 
@@ -96,14 +94,14 @@ export function AppShell({
               aria-label="Apri menu di navigazione"
               aria-expanded={drawerOpen}
               aria-controls="mimir-mobile-drawer"
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] text-[var(--mimir-text)] md:hidden"
+              className="-ml-1.5 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-xl text-[var(--mimir-text)] transition hover:bg-[var(--mimir-surface-2)] md:hidden"
             >
               <Menu className="h-5 w-5" />
             </button>
 
-            <img src="/icons/icon.svg" alt="" className="h-8 w-8 shrink-0 rounded-xl sm:h-9 sm:w-9" />
+            <img src="/icons/icon.svg" alt="" className="h-8 w-8 shrink-0 rounded-lg sm:h-9 sm:w-9" />
             <div className="min-w-0">
-              <span className="block truncate text-sm font-bold tracking-tight sm:text-base">
+              <span className="font-display block truncate text-xl leading-tight tracking-wide text-[var(--mimir-text)]">
                 <span className="md:hidden">{activeNav.label}</span>
                 <span className="hidden md:inline">M.I.M.I.R.</span>
               </span>
@@ -121,7 +119,7 @@ export function AppShell({
                 onClick={() => onSelectTab("home")}
                 aria-label="Vai a Home e REC"
                 title="Torna a REC"
-                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full bg-rose-600/15 text-rose-500 hover:bg-rose-600/25 md:hidden"
+                className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] text-[var(--mimir-danger)] transition hover:border-[var(--mimir-danger)] md:hidden"
               >
                 <Mic className="h-4 w-4" />
               </button>
@@ -133,10 +131,11 @@ export function AppShell({
                 type="button"
                 onClick={() => onSelectTab("inbox")}
                 aria-label={`${pendingInboxCount} conferme in Inbox`}
-                className="inline-flex min-h-10 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 text-xs font-bold text-amber-500 md:hidden"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-2.5 text-xs font-medium text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] md:hidden"
               >
-                <Inbox className="h-3.5 w-3.5" />
-                <span>{pendingInboxCount}</span>
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--mimir-accent)]" aria-hidden="true" />
+                <Inbox className="h-3.5 w-3.5 text-[var(--mimir-muted)]" />
+                <span className="font-tabular">{pendingInboxCount}</span>
               </button>
             ) : null}
 
@@ -144,11 +143,11 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => onSelectTab("home")}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/15 px-2.5 text-xs font-medium text-amber-500 sm:px-3"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-warning-soft)] px-2.5 text-xs font-medium text-[var(--mimir-warning)] sm:px-3"
               >
                 <CloudUpload className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">{queuedOfflineCount} in coda</span>
-                <span className="sm:hidden">{queuedOfflineCount}</span>
+                <span className="font-tabular hidden sm:inline">{queuedOfflineCount} in coda</span>
+                <span className="font-tabular sm:hidden">{queuedOfflineCount}</span>
               </button>
             ) : null}
 
@@ -156,21 +155,24 @@ export function AppShell({
             <div
               role="status"
               aria-live="polite"
-              className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold sm:gap-2 sm:px-3 ${
-                isOnline
-                  ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-500"
-                  : "border-rose-500/30 bg-rose-500/15 text-rose-500"
-              }`}
+              className="inline-flex min-h-10 items-center gap-2 px-1.5 text-xs font-medium text-[var(--mimir-muted)] sm:px-2"
             >
-              {isOnline ? (
-                <Radio className={`h-3.5 w-3.5 ${isCheckingHealth ? "animate-pulse" : ""}`} />
-              ) : (
-                <WifiOff className="h-3.5 w-3.5" />
-              )}
-              <span className="hidden sm:inline">
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${
+                  isOnline
+                    ? `bg-[var(--mimir-success)] shadow-[0_0_8px_var(--mimir-success)] ${
+                        isCheckingHealth ? "animate-pulse" : ""
+                      }`
+                    : "bg-[var(--mimir-danger)] shadow-[0_0_8px_var(--mimir-danger)]"
+                }`}
+              />
+              <span className={`hidden sm:inline ${isOnline ? "text-[var(--mimir-muted)]" : "text-[var(--mimir-danger)]"}`}>
                 {isOnline ? "Raspberry Online" : "Casa Offline — luce o fibra giù"}
               </span>
-              <span className="sm:hidden">{isOnline ? "Online" : "Offline"}</span>
+              <span className={`sm:hidden ${isOnline ? "text-[var(--mimir-text)]" : "text-[var(--mimir-danger)]"}`}>
+                {isOnline ? "Online" : "Offline"}
+              </span>
             </div>
 
             <button
@@ -178,7 +180,7 @@ export function AppShell({
               onClick={onLogout}
               aria-label="Esci"
               title="Esci"
-              className="hidden min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)] md:inline-flex"
+              className="hidden min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)] md:inline-flex"
             >
               <LogOut className="h-4 w-4" />
             </button>
@@ -200,7 +202,7 @@ export function AppShell({
                   onClick={() => onSelectTab(item.id)}
                   className={`flex min-h-12 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition ${
                     active
-                      ? "bg-[var(--mimir-accent)] text-white shadow-sm"
+                      ? "bg-[var(--mimir-accent)] text-[var(--mimir-accent-ink)] shadow-sm"
                       : "text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
                   }`}
                 >
@@ -210,10 +212,10 @@ export function AppShell({
                   </span>
                   {item.id === "inbox" && pendingInboxCount > 0 ? (
                     <span
-                      className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                      className={`font-tabular rounded-full px-2 py-0.5 text-xs font-semibold ${
                         active
-                          ? "bg-white/20 text-white"
-                          : "bg-amber-500/20 text-amber-500"
+                          ? "bg-[var(--mimir-accent-ink)]/15 text-[var(--mimir-accent-ink)]"
+                          : "bg-[var(--mimir-accent-soft)] text-[var(--mimir-accent)]"
                       }`}
                     >
                       {pendingInboxCount}
@@ -232,7 +234,7 @@ export function AppShell({
       {/* Mobile Collapsible Side Drawer */}
       {drawerOpen ? (
         <div
-          className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-xs md:hidden"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-md md:hidden"
           onClick={() => setDrawerOpen(false)}
           aria-hidden="true"
         />
@@ -241,17 +243,26 @@ export function AppShell({
         id="mimir-mobile-drawer"
         aria-label="Menu mobile a scomparsa"
         aria-hidden={!drawerOpen}
+        inert={!drawerOpen}
         className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[82vw] flex-col border-r border-[var(--mimir-border)] bg-[var(--mimir-surface)] shadow-2xl transition-transform duration-200 ease-out md:hidden ${
           drawerOpen ? "translate-x-0" : "-translate-x-full pointer-events-none"
         }`}
       >
-        <div className="flex items-center justify-between border-b border-[var(--mimir-border)] px-4 py-3">
+        <div className="flex items-center justify-between border-b border-[var(--mimir-border)] px-4 py-3.5">
           <div className="flex items-center gap-2.5">
-            <img src="/icons/icon.svg" alt="" className="h-8 w-8 rounded-xl" />
+            <img src="/icons/icon.svg" alt="" className="h-8 w-8 rounded-lg" />
             <div>
-              <p className="text-sm font-bold leading-tight">M.I.M.I.R.</p>
-              <p className="text-[11px] text-[var(--mimir-muted)]">
-                {isOnline ? "Casa Online" : "Modalità Offline"}
+              <p className="font-display text-xl leading-tight tracking-wide text-[var(--mimir-text)]">
+                M.I.M.I.R.
+              </p>
+              <p className="flex items-center gap-1.5 text-xs text-[var(--mimir-muted)]">
+                <span
+                  aria-hidden="true"
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isOnline ? "bg-[var(--mimir-success)]" : "bg-[var(--mimir-danger)]"
+                  }`}
+                />
+                <span>{isOnline ? "Casa Online" : "Modalità Offline"}</span>
               </p>
             </div>
           </div>
@@ -259,7 +270,7 @@ export function AppShell({
             type="button"
             onClick={() => setDrawerOpen(false)}
             aria-label="Chiudi menu"
-            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface-2)]"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -276,8 +287,8 @@ export function AppShell({
                 onClick={() => selectAndClose(item.id)}
                 className={`flex min-h-12 w-full items-center justify-between rounded-xl px-3.5 text-sm font-medium transition ${
                   active
-                    ? "bg-[var(--mimir-accent)] text-white shadow-sm"
-                    : "text-[var(--mimir-text)] hover:bg-[var(--mimir-surface-2)]"
+                    ? "bg-[var(--mimir-accent)] text-[var(--mimir-accent-ink)] shadow-sm"
+                    : "text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
                 }`}
               >
                 <span className="flex items-center gap-3">
@@ -286,10 +297,10 @@ export function AppShell({
                 </span>
                 {item.id === "inbox" && pendingInboxCount > 0 ? (
                   <span
-                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                    className={`font-tabular rounded-full px-2 py-0.5 text-xs font-semibold ${
                       active
-                        ? "bg-white/20 text-white"
-                        : "bg-amber-500/20 text-amber-500"
+                        ? "bg-[var(--mimir-accent-ink)]/15 text-[var(--mimir-accent-ink)]"
+                        : "bg-[var(--mimir-accent-soft)] text-[var(--mimir-accent)]"
                     }`}
                   >
                     {pendingInboxCount}
@@ -307,7 +318,7 @@ export function AppShell({
               setDrawerOpen(false);
               onLogout();
             }}
-            className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-rose-500 hover:bg-rose-500/10"
+            className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3.5 text-sm font-medium text-[var(--mimir-danger)] transition hover:bg-[var(--mimir-danger-soft)]"
           >
             <LogOut className="h-4 w-4" />
             <span>Esci dalla sessione</span>

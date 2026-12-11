@@ -162,12 +162,16 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
   const swActive = typeof navigator !== "undefined" && "serviceWorker" in navigator;
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-xl font-bold">Ricerca Globale, Costi &amp; PWA</h1>
+    <div className="space-y-6 pb-6">
+      <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
+        Ricerca Globale, Costi &amp; PWA
+      </h1>
 
       {/* Global Search */}
-      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
-        <h2 className="mb-3 text-base font-bold">Ricerca Globale Ibrida</h2>
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
+        <h2 className="font-display mb-3.5 text-xl font-normal sm:text-2xl">
+          Ricerca Globale Ibrida
+        </h2>
         <search>
           <form onSubmit={handleSearch} className="flex gap-2">
             <div className="relative flex-1">
@@ -178,12 +182,12 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
                 placeholder="Cerca persone, eventi, task, idee, regali, sfoghi..."
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] pl-10 pr-3.5 text-sm"
+                className="mimir-input min-h-12 w-full rounded-xl pl-10 pr-3.5 text-sm"
               />
             </div>
             <button
               type="submit"
-              className="min-h-12 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
+              className="min-h-12 shrink-0 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)]"
             >
               Cerca
             </button>
@@ -199,21 +203,21 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
               { title: "Eventi", items: searchQuery.data.events.map((e) => e.title) },
               { title: "Task", items: searchQuery.data.tasks.map((t) => t.title) },
               { title: "Idee", items: searchQuery.data.ideas.map((i) => i.title) },
-              { title: "Record", items: searchQuery.data.records.map((r) => `${r.kind}: ${r.title}`) },
+              {
+                title: "Record",
+                items: searchQuery.data.records.map((r) => `${r.kind}: ${r.title}`),
+              },
             ].map((grp) => (
-              <div
-                key={grp.title}
-                className="rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
-              >
-                <p className="mb-1.5 text-xs font-bold uppercase text-[var(--mimir-muted)]">
+              <div key={grp.title} className="rounded-xl bg-[var(--mimir-well)] p-3.5">
+                <p className="font-tabular mb-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--mimir-muted)]">
                   {grp.title} ({grp.items.length})
                 </p>
                 {grp.items.length === 0 ? (
                   <p className="text-xs text-[var(--mimir-muted)]">Nessun risultato</p>
                 ) : (
-                  <ul className="space-y-1 text-sm">
+                  <ul className="divide-y divide-[var(--mimir-border-subtle)] text-sm">
                     {grp.items.map((label, idx) => (
-                      <li key={idx} className="truncate">
+                      <li key={idx} className="truncate py-1 first:pt-0 last:pb-0">
                         {label}
                       </li>
                     ))}
@@ -226,10 +230,10 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
       </section>
 
       {/* Token Costs */}
-      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
-        <div className="mb-4 flex items-center gap-2">
-          <Coins className="h-5 w-5 text-emerald-400" />
-          <h2 className="text-base font-bold">
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
+        <div className="mb-4 flex items-center gap-2.5">
+          <Coins className="h-5 w-5 text-[var(--mimir-accent)]" />
+          <h2 className="font-display text-xl font-normal sm:text-2xl">
             Spese Gemini ({usage?.month_label ?? "Mese corrente"})
           </h2>
         </div>
@@ -237,27 +241,29 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
         {usageQuery.isLoading ? (
           <p className="text-sm text-[var(--mimir-muted)]">Caricamento statistiche...</p>
         ) : usage ? (
-          <div className="space-y-4">
+          <div className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3.5">
+              <div className="rounded-xl bg-[var(--mimir-well)] p-4">
                 <p className="text-xs text-[var(--mimir-muted)]">Spesa mese corrente</p>
-                <p className="mt-1 text-2xl font-bold">
+                <p className="font-display mt-1 text-3xl text-[var(--mimir-accent)]">
                   {formatUsd(usage.current_month.cost_usd_est)}
                 </p>
-                <p className="text-xs text-[var(--mimir-muted)]">
+                <p className="font-tabular mt-1 text-xs text-[var(--mimir-muted)]">
                   su ${usage.monthly_credit_usd.toFixed(2)} credito Google AI Pro
                 </p>
               </div>
-              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3.5">
+              <div className="rounded-xl bg-[var(--mimir-well)] p-4">
                 <p className="text-xs text-[var(--mimir-muted)]">Vocali questo mese</p>
-                <p className="mt-1 text-2xl font-bold">{usage.current_month.recordings_count}</p>
-                <p className="text-xs text-[var(--mimir-muted)]">
+                <p className="font-display mt-1 text-3xl text-[var(--mimir-text)]">
+                  {usage.current_month.recordings_count}
+                </p>
+                <p className="font-tabular mt-1 text-xs text-[var(--mimir-muted)]">
                   Totale storico: {usage.all_time.recordings_count}
                 </p>
               </div>
-              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3.5">
+              <div className="rounded-xl bg-[var(--mimir-well)] p-4">
                 <p className="text-xs text-[var(--mimir-muted)]">Token mese (In / Out / Think)</p>
-                <p className="mt-1 text-sm font-mono font-semibold">
+                <p className="font-tabular mt-2 text-sm font-semibold text-[var(--mimir-text)]">
                   {usage.current_month.input_tokens.toLocaleString("it-IT")} /{" "}
                   {usage.current_month.output_tokens.toLocaleString("it-IT")} /{" "}
                   {usage.current_month.thought_tokens.toLocaleString("it-IT")}
@@ -266,13 +272,15 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
             </div>
 
             <div>
-              <div className="mb-1 flex justify-between text-xs text-[var(--mimir-muted)]">
+              <div className="mb-1.5 flex justify-between text-xs text-[var(--mimir-muted)]">
                 <span>Consumo credito mensile ($10/mese)</span>
-                <span>{pctUsed.toFixed(1)}%</span>
+                <span className="font-tabular font-semibold text-[var(--mimir-text)]">
+                  {pctUsed.toFixed(1)}%
+                </span>
               </div>
-              <div className="h-2.5 overflow-hidden rounded-full bg-[var(--mimir-surface-2)]">
+              <div className="h-2 overflow-hidden rounded-full bg-[var(--mimir-well)]">
                 <div
-                  className="h-full rounded-full bg-emerald-500 transition-all"
+                  className="h-full rounded-full bg-[var(--mimir-accent)] transition-all"
                   style={{ width: `${pctUsed}%` }}
                 />
               </div>
@@ -283,21 +291,29 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-[var(--mimir-border)] text-[var(--mimir-muted)]">
-                      <th className="py-2 pr-3">Data</th>
-                      <th className="py-2 pr-3">Durata</th>
-                      <th className="py-2 pr-3">Token (In/Out)</th>
-                      <th className="py-2 text-right">Costo</th>
+                      <th className="py-2 pr-3 font-semibold uppercase tracking-wider">Data</th>
+                      <th className="py-2 pr-3 font-semibold uppercase tracking-wider">Durata</th>
+                      <th className="py-2 pr-3 font-semibold uppercase tracking-wider">
+                        Token (In/Out)
+                      </th>
+                      <th className="py-2 text-right font-semibold uppercase tracking-wider">
+                        Costo
+                      </th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-[var(--mimir-border-subtle)]">
                     {usage.recent_costs.map((rc) => (
-                      <tr key={rc.id} className="border-b border-[var(--mimir-border)]/50">
-                        <td className="py-2 pr-3">{formatDateTime(rc.created_at)}</td>
-                        <td className="py-2 pr-3 font-mono">{formatDuration(rc.duration_sec)}</td>
-                        <td className="py-2 pr-3 font-mono">
+                      <tr key={rc.id}>
+                        <td className="font-tabular py-2.5 pr-3 text-[var(--mimir-muted)]">
+                          {formatDateTime(rc.created_at)}
+                        </td>
+                        <td className="font-tabular py-2.5 pr-3">
+                          {formatDuration(rc.duration_sec)}
+                        </td>
+                        <td className="font-tabular py-2.5 pr-3">
                           {rc.input_tokens}/{rc.output_tokens}
                         </td>
-                        <td className="py-2 text-right font-mono font-semibold">
+                        <td className="font-tabular py-2.5 text-right font-semibold text-[var(--mimir-text)]">
                           {formatUsd(rc.cost_usd_est)}
                         </td>
                       </tr>
@@ -311,18 +327,20 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
       </section>
 
       {/* Google Calendar Sync */}
-      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
             <Calendar className="h-5 w-5 text-[var(--mimir-accent)]" />
-            <h2 className="text-base font-bold">Google Calendar Sync (2-Way)</h2>
+            <h2 className="font-display text-xl font-normal sm:text-2xl">
+              Google Calendar Sync (2-Way)
+            </h2>
           </div>
           {calendarStatusQuery.data?.configured ? (
             <button
               type="button"
               onClick={() => syncCalendarMutation.mutate()}
               disabled={syncCalendarMutation.isPending}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-xs font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${syncCalendarMutation.isPending ? "animate-spin" : ""}`}
@@ -335,19 +353,22 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
         {calendarStatusQuery.isLoading ? (
           <p className="text-sm text-[var(--mimir-muted)]">Verifica stato Google Calendar...</p>
         ) : calendarStatusQuery.data ? (
-          <div className="space-y-3 text-sm">
-            <div className="flex flex-wrap items-center gap-2">
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                  calendarStatusQuery.data.configured
-                    ? "bg-emerald-500/15 text-emerald-500"
-                    : "bg-slate-500/15 text-[var(--mimir-muted)]"
-                }`}
-              >
-                {calendarStatusQuery.data.configured ? "Configurato" : "Non configurato"}
+          <div className="space-y-3.5 text-sm">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className="inline-flex items-center gap-2 font-semibold text-[var(--mimir-text)]">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    calendarStatusQuery.data.configured
+                      ? "bg-[var(--mimir-success)]"
+                      : "bg-[var(--mimir-muted)]"
+                  }`}
+                />
+                <span>
+                  {calendarStatusQuery.data.configured ? "Configurato" : "Non configurato"}
+                </span>
               </span>
               {calendarStatusQuery.data.calendar_id ? (
-                <span className="font-mono text-xs text-[var(--mimir-muted)]">
+                <span className="font-tabular text-[var(--mimir-muted)]">
                   {calendarStatusQuery.data.calendar_id}
                 </span>
               ) : null}
@@ -358,27 +379,27 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
             ) : null}
 
             <div className="grid gap-3 sm:grid-cols-4">
-              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+              <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
                 <p className="text-xs text-[var(--mimir-muted)]">Eventi sync</p>
-                <p className="mt-0.5 text-lg font-bold">
+                <p className="font-tabular mt-1 text-lg font-semibold">
                   {calendarStatusQuery.data.synced_events_count}
                 </p>
               </div>
-              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+              <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
                 <p className="text-xs text-[var(--mimir-muted)]">Task (due_at) sync</p>
-                <p className="mt-0.5 text-lg font-bold">
+                <p className="font-tabular mt-1 text-lg font-semibold">
                   {calendarStatusQuery.data.synced_tasks_count}
                 </p>
               </div>
-              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+              <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
                 <p className="text-xs text-[var(--mimir-muted)]">In coda push</p>
-                <p className="mt-0.5 text-lg font-bold">
+                <p className="font-tabular mt-1 text-lg font-semibold">
                   {calendarStatusQuery.data.pending_count}
                 </p>
               </div>
-              <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3">
+              <div className="rounded-xl bg-[var(--mimir-well)] p-3.5">
                 <p className="text-xs text-[var(--mimir-muted)]">Ultimo pull</p>
-                <p className="mt-0.5 text-xs font-medium">
+                <p className="font-tabular mt-1 text-xs font-medium">
                   {calendarStatusQuery.data.last_pull_at
                     ? formatDateTime(calendarStatusQuery.data.last_pull_at)
                     : "Mai"}
@@ -387,13 +408,13 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
             </div>
 
             {calendarStatusQuery.data.last_error ? (
-              <p className="rounded-xl bg-rose-500/10 p-2.5 text-xs text-rose-500">
+              <p className="rounded-r-xl border-l-2 border-[var(--mimir-danger)] bg-[var(--mimir-danger-soft)] px-3.5 py-2.5 text-xs text-[var(--mimir-danger)]">
                 Ultimo errore: {calendarStatusQuery.data.last_error}
               </p>
             ) : null}
 
             {syncCalendarMutation.isSuccess ? (
-              <p className="text-xs text-emerald-500">
+              <p className="font-tabular text-xs text-[var(--mimir-success)]">
                 Sync completata — Pull: +{syncCalendarMutation.data.pull.created} creati,{" "}
                 {syncCalendarMutation.data.pull.updated} aggiornati,{" "}
                 {syncCalendarMutation.data.pull.deleted} eliminati · Push retry:{" "}
@@ -405,11 +426,13 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
       </section>
 
       {/* Web Push Notifications (PWA) */}
-      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
             <Bell className="h-5 w-5 text-[var(--mimir-accent)]" />
-            <h2 className="text-base font-bold">Notifiche Push (PWA)</h2>
+            <h2 className="font-display text-xl font-normal sm:text-2xl">
+              Notifiche Push (PWA)
+            </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
@@ -419,9 +442,9 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
                   type="button"
                   onClick={() => void handleDisablePush()}
                   disabled={pushBusy}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3.5 text-xs font-semibold hover:border-rose-500/50 disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-well)] px-3.5 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-danger)]/60 disabled:opacity-50"
                 >
-                  <BellOff className="h-3.5 w-3.5" />
+                  <BellOff className="h-3.5 w-3.5 text-[var(--mimir-danger)]" />
                   <span>Disattiva qui</span>
                 </button>
               ) : (
@@ -429,7 +452,7 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
                   type="button"
                   onClick={() => void handleEnablePush()}
                   disabled={pushBusy}
-                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-xs font-semibold text-white hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-xs font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
                 >
                   <Bell className="h-3.5 w-3.5" />
                   <span>{pushBusy ? "Attivo..." : "Attiva su questo dispositivo"}</span>
@@ -443,9 +466,9 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
                 type="button"
                 onClick={() => testPushMutation.mutate()}
                 disabled={testPushMutation.isPending}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3.5 text-xs font-semibold hover:border-[var(--mimir-accent)] disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-well)] px-3.5 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] disabled:opacity-50"
               >
-                <Send className="h-3.5 w-3.5" />
+                <Send className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
                 <span>{testPushMutation.isPending ? "Invio..." : "Invia test"}</span>
               </button>
             ) : null}
@@ -456,28 +479,34 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
           <p className="text-sm text-[var(--mimir-muted)]">Verifica Web Push...</p>
         ) : pushStatusQuery.data ? (
           <div className="space-y-2.5 text-sm">
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span
-                className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                  pushStatusQuery.data.configured
-                    ? "bg-emerald-500/15 text-emerald-500"
-                    : "bg-slate-500/15 text-[var(--mimir-muted)]"
-                }`}
-              >
-                {pushStatusQuery.data.configured ? "VAPID attivo" : "Non configurato"}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+              <span className="inline-flex items-center gap-2 font-semibold text-[var(--mimir-text)]">
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    pushStatusQuery.data.configured
+                      ? "bg-[var(--mimir-success)]"
+                      : "bg-[var(--mimir-muted)]"
+                  }`}
+                />
+                <span>{pushStatusQuery.data.configured ? "VAPID attivo" : "Non configurato"}</span>
               </span>
               <span className="text-[var(--mimir-muted)]">
-                Dispositivi attivi: <strong>{pushStatusQuery.data.active_subscriptions_count}</strong>
+                Dispositivi attivi:{" "}
+                <strong className="font-tabular text-[var(--mimir-text)]">
+                  {pushStatusQuery.data.active_subscriptions_count}
+                </strong>
               </span>
-              <span className="text-[var(--mimir-muted)]">
+              <span className="font-tabular text-[var(--mimir-muted)]">
                 · Reminder: -{pushStatusQuery.data.reminder_lead_minutes} min eventi, ore{" "}
-                {String(pushStatusQuery.data.reminder_task_hour_local).padStart(2, "0")}:00 task giornalieri
+                {String(pushStatusQuery.data.reminder_task_hour_local).padStart(2, "0")}:00 task
+                giornalieri
               </span>
             </div>
 
             {!pushSupported ? (
-              <p className="text-xs text-amber-500">
-                Questo browser o contesto non supporta Push API (su Android serve HTTPS Tailscale o localhost).
+              <p className="text-xs text-[var(--mimir-warning)]">
+                Questo browser o contesto non supporta Push API (su Android serve HTTPS Tailscale o
+                localhost).
               </p>
             ) : null}
 
@@ -485,26 +514,52 @@ export function SettingsCostsView({ isOnline }: { isOnline: boolean }) {
               <p className="text-xs text-[var(--mimir-muted)]">{pushStatusQuery.data.reason}</p>
             ) : null}
 
-            {pushMessage ? <p className="text-xs text-emerald-500">{pushMessage}</p> : null}
-            {pushError ? <p className="text-xs text-rose-500">{pushError}</p> : null}
+            {pushMessage ? (
+              <p className="text-xs text-[var(--mimir-success)]">{pushMessage}</p>
+            ) : null}
+            {pushError ? (
+              <p className="text-xs text-[var(--mimir-danger)]">{pushError}</p>
+            ) : null}
           </div>
         ) : null}
       </section>
 
       {/* PWA & Pixel Share Target Info */}
-      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5 shadow-sm">
-        <div className="mb-2 flex items-center gap-2">
+      <section className="rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-5">
+        <div className="mb-2.5 flex items-center gap-2.5">
           <Smartphone className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h2 className="text-base font-bold">PWA &amp; Pixel 6a Share Target</h2>
+          <h2 className="font-display text-xl font-normal sm:text-2xl">
+            PWA &amp; Pixel 6a Share Target
+          </h2>
         </div>
-        <p className="text-sm text-[var(--mimir-muted)]">
-          Stato Raspberry: <strong>{isOnline ? "Online" : "Offline"}</strong> · Service Worker:{" "}
-          <strong>{swActive ? "Supportato" : "Non supportato"}</strong>.
-        </p>
-        <p className="mt-2 text-sm text-[var(--mimir-muted)]">
-          Su Pixel 6a apri l&apos;URL HTTPS Tailscale in Chrome → menu <strong>Aggiungi a schermata Home / Installa app</strong>.
-          Da quel momento potrai registrare col Registratore Google nativo e fare{" "}
-          <strong>Condividi → MIMIR</strong> anche offline.
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-[var(--mimir-muted)]">
+          <span className="inline-flex items-center gap-2">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                isOnline ? "bg-[var(--mimir-success)]" : "bg-[var(--mimir-danger)]"
+              }`}
+            />
+            <span>
+              Stato Raspberry:{" "}
+              <strong className="text-[var(--mimir-text)]">
+                {isOnline ? "Online" : "Offline"}
+              </strong>
+            </span>
+          </span>
+          <span>
+            Service Worker:{" "}
+            <strong className="text-[var(--mimir-text)]">
+              {swActive ? "Supportato" : "Non supportato"}
+            </strong>
+          </span>
+        </div>
+        <p className="mt-2.5 text-sm leading-relaxed text-[var(--mimir-muted)]">
+          Su Pixel 6a apri l&apos;URL HTTPS Tailscale in Chrome → menu{" "}
+          <strong className="text-[var(--mimir-text)]">
+            Aggiungi a schermata Home / Installa app
+          </strong>
+          . Da quel momento potrai registrare col Registratore Google nativo e fare{" "}
+          <strong className="text-[var(--mimir-text)]">Condividi → MIMIR</strong> anche offline.
         </p>
       </section>
     </div>

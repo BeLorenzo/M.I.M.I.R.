@@ -1,42 +1,136 @@
 @import "tailwindcss";
 
 :root {
-  color-scheme: light dark;
-  --mimir-bg: #f8fafc;
-  --mimir-surface: #ffffff;
-  --mimir-surface-2: #f1f5f9;
-  --mimir-border: #e2e8f0;
-  --mimir-text: #0f172a;
-  --mimir-muted: #475569;
-  --mimir-accent: #4f46e5;
-  --mimir-accent-hover: #4338ca;
-  accent-color: #4f46e5;
+  color-scheme: dark light;
+
+  --mimir-bg-light: #f7f5f0;
+  --mimir-surface-light: #ffffff;
+  --mimir-surface-2-light: #efece4;
+  --mimir-well-light: #e7e2d7;
+  --mimir-border-light: #ddd7ca;
+  --mimir-border-subtle-light: #eae5da;
+  --mimir-text-light: #141311;
+  --mimir-muted-light: #635f56;
+  --mimir-accent-light: #8b6a35;
+  --mimir-accent-hover-light: #745729;
+  --mimir-accent-ink-light: #ffffff;
+  --mimir-accent-soft-light: rgba(139, 106, 53, 0.12);
+  --mimir-danger-light: #b83244;
+  --mimir-danger-soft-light: rgba(184, 50, 68, 0.11);
+  --mimir-warning-light: #9e6b14;
+  --mimir-warning-soft-light: rgba(158, 107, 20, 0.11);
+  --mimir-success-light: #2d7a55;
+  --mimir-success-soft-light: rgba(45, 122, 85, 0.11);
+  --mimir-dock-bg-light: rgba(255, 255, 255, 0.88);
+  --mimir-scroll-thumb-light: rgba(99, 95, 86, 0.35);
+
+  --mimir-bg-dark: #09090b;
+  --mimir-surface-dark: #111114;
+  --mimir-surface-2-dark: #18181d;
+  --mimir-well-dark: #0c0c0f;
+  --mimir-border-dark: #24242a;
+  --mimir-border-subtle-dark: #1c1c22;
+  --mimir-text-dark: #f5f3ee;
+  --mimir-muted-dark: #8e8c84;
+  --mimir-accent-dark: #d4b483;
+  --mimir-accent-hover-dark: #e2c799;
+  --mimir-accent-ink-dark: #09090b;
+  --mimir-accent-soft-dark: rgba(212, 180, 131, 0.13);
+  --mimir-danger-dark: #dc606f;
+  --mimir-danger-soft-dark: rgba(220, 96, 111, 0.14);
+  --mimir-warning-dark: #d6a24a;
+  --mimir-warning-soft-dark: rgba(214, 162, 74, 0.14);
+  --mimir-success-dark: #4ea87e;
+  --mimir-success-soft-dark: rgba(78, 168, 126, 0.14);
+  --mimir-dock-bg-dark: rgba(17, 17, 20, 0.88);
+  --mimir-scroll-thumb-dark: rgba(212, 180, 131, 0.28);
+
+  --mimir-bg: var(--mimir-bg-dark);
+  --mimir-surface: var(--mimir-surface-dark);
+  --mimir-surface-2: var(--mimir-surface-2-dark);
+  --mimir-well: var(--mimir-well-dark);
+  --mimir-border: var(--mimir-border-dark);
+  --mimir-border-subtle: var(--mimir-border-subtle-dark);
+  --mimir-text: var(--mimir-text-dark);
+  --mimir-muted: var(--mimir-muted-dark);
+  --mimir-accent: var(--mimir-accent-dark);
+  --mimir-accent-hover: var(--mimir-accent-hover-dark);
+  --mimir-accent-ink: var(--mimir-accent-ink-dark);
+  --mimir-accent-soft: var(--mimir-accent-soft-dark);
+  --mimir-danger: var(--mimir-danger-dark);
+  --mimir-danger-soft: var(--mimir-danger-soft-dark);
+  --mimir-warning: var(--mimir-warning-dark);
+  --mimir-warning-soft: var(--mimir-warning-soft-dark);
+  --mimir-success: var(--mimir-success-dark);
+  --mimir-success-soft: var(--mimir-success-soft-dark);
+  --mimir-dock-bg: var(--mimir-dock-bg-dark);
+  --mimir-scroll-thumb: var(--mimir-scroll-thumb-dark);
+
+  accent-color: var(--mimir-accent);
+  scrollbar-color: var(--mimir-scroll-thumb) transparent;
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    --mimir-bg: #090d16;
-    --mimir-surface: #111827;
-    --mimir-surface-2: #1e293b;
-    --mimir-border: #1f2937;
-    --mimir-text: #f8fafc;
-    --mimir-muted: #94a3b8;
-    --mimir-accent: #6366f1;
-    --mimir-accent-hover: #818cf8;
-    accent-color: #818cf8;
+    --mimir-bg: var(--mimir-bg-light);
+    --mimir-surface: var(--mimir-surface-light);
+    --mimir-surface-2: var(--mimir-surface-2-light);
+    --mimir-well: var(--mimir-well-light);
+    --mimir-border: var(--mimir-border-light);
+    --mimir-border-subtle: var(--mimir-border-subtle-light);
+    --mimir-text: var(--mimir-text-light);
+    --mimir-muted: var(--mimir-muted-light);
+    --mimir-accent: var(--mimir-accent-light);
+    --mimir-accent-hover: var(--mimir-accent-hover-light);
+    --mimir-accent-ink: var(--mimir-accent-ink-light);
+    --mimir-accent-soft: var(--mimir-accent-soft-light);
+    --mimir-danger: var(--mimir-danger-light);
+    --mimir-danger-soft: var(--mimir-danger-soft-light);
+    --mimir-warning: var(--mimir-warning-light);
+    --mimir-warning-soft: var(--mimir-warning-soft-light);
+    --mimir-success: var(--mimir-success-light);
+    --mimir-success-soft: var(--mimir-success-soft-light);
+    --mimir-dock-bg: var(--mimir-dock-bg-light);
+    --mimir-scroll-thumb: var(--mimir-scroll-thumb-light);
   }
 }
 
 @supports (color: light-dark(white, black)) {
   :root {
-    --mimir-bg: light-dark(#f8fafc, #090d16);
-    --mimir-surface: light-dark(#ffffff, #111827);
-    --mimir-surface-2: light-dark(#f1f5f9, #1e293b);
-    --mimir-border: light-dark(#e2e8f0, #1f2937);
-    --mimir-text: light-dark(#0f172a, #f8fafc);
-    --mimir-muted: light-dark(#475569, #94a3b8);
-    --mimir-accent: light-dark(#4f46e5, #6366f1);
-    --mimir-accent-hover: light-dark(#4338ca, #818cf8);
+    --mimir-bg: light-dark(var(--mimir-bg-light), var(--mimir-bg-dark));
+    --mimir-surface: light-dark(var(--mimir-surface-light), var(--mimir-surface-dark));
+    --mimir-surface-2: light-dark(var(--mimir-surface-2-light), var(--mimir-surface-2-dark));
+    --mimir-well: light-dark(var(--mimir-well-light), var(--mimir-well-dark));
+    --mimir-border: light-dark(var(--mimir-border-light), var(--mimir-border-dark));
+    --mimir-border-subtle: light-dark(var(--mimir-border-subtle-light), var(--mimir-border-subtle-dark));
+    --mimir-text: light-dark(var(--mimir-text-light), var(--mimir-text-dark));
+    --mimir-muted: light-dark(var(--mimir-muted-light), var(--mimir-muted-dark));
+    --mimir-accent: light-dark(var(--mimir-accent-light), var(--mimir-accent-dark));
+    --mimir-accent-hover: light-dark(var(--mimir-accent-hover-light), var(--mimir-accent-hover-dark));
+    --mimir-accent-ink: light-dark(var(--mimir-accent-ink-light), var(--mimir-accent-ink-dark));
+    --mimir-accent-soft: light-dark(var(--mimir-accent-soft-light), var(--mimir-accent-soft-dark));
+    --mimir-danger: light-dark(var(--mimir-danger-light), var(--mimir-danger-dark));
+    --mimir-danger-soft: light-dark(var(--mimir-danger-soft-light), var(--mimir-danger-soft-dark));
+    --mimir-warning: light-dark(var(--mimir-warning-light), var(--mimir-warning-dark));
+    --mimir-warning-soft: light-dark(var(--mimir-warning-soft-light), var(--mimir-warning-soft-dark));
+    --mimir-success: light-dark(var(--mimir-success-light), var(--mimir-success-dark));
+    --mimir-success-soft: light-dark(var(--mimir-success-soft-light), var(--mimir-success-soft-dark));
+    --mimir-dock-bg: light-dark(var(--mimir-dock-bg-light), var(--mimir-dock-bg-dark));
+    --mimir-scroll-thumb: light-dark(var(--mimir-scroll-thumb-light), var(--mimir-scroll-thumb-dark));
+  }
+}
+
+@supports not (scrollbar-color: auto) {
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--mimir-scroll-thumb);
+    border-radius: 999px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
   }
 }
 
@@ -44,8 +138,47 @@ html,
 body {
   background-color: var(--mimir-bg);
   color: var(--mimir-text);
-  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background-color: var(--mimir-accent-soft);
+  color: var(--mimir-text);
+}
+
+.font-display {
+  font-family: "Instrument Serif", Georgia, "Times New Roman", serif;
+  letter-spacing: -0.01em;
+}
+
+.font-tabular {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.mimir-dock {
+  background-color: var(--mimir-dock-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid var(--mimir-border);
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.mimir-input {
+  background-color: var(--mimir-well);
+  border: 1px solid var(--mimir-border);
+  color: var(--mimir-text);
+  transition: border-color 150ms ease;
+}
+
+.mimir-input::placeholder {
+  color: var(--mimir-muted);
+}
+
+.mimir-input:focus {
+  border-color: var(--mimir-accent);
 }
 
 /* Prevent page scroll chaining behind native modal <dialog> */
@@ -59,8 +192,8 @@ dialog:modal {
 dialog::backdrop {
   overflow: hidden;
   overscroll-behavior: contain;
-  background: rgba(2, 6, 23, 0.72);
-  backdrop-filter: blur(4px);
+  background: rgba(5, 5, 7, 0.76);
+  backdrop-filter: blur(6px);
 }
 
 input,

@@ -23,11 +23,11 @@ import { api } from "../lib/api";
 import { formatDateTime, formatTaskDue, type TaskDueTone } from "../lib/format";
 import type { EventItem, Person, RecordItem, TaskItem } from "../types/api";
 
-const TASK_DUE_BADGE_CLASS: Record<TaskDueTone, string> = {
-  overdue: "bg-rose-500/15 text-rose-500 font-semibold",
-  soon: "bg-amber-500/15 text-amber-500 font-semibold",
-  upcoming: "bg-[var(--mimir-surface)] text-[var(--mimir-text)] font-medium",
-  muted: "bg-[var(--mimir-surface)] text-[var(--mimir-muted)]",
+const TASK_DUE_TEXT_CLASS: Record<TaskDueTone, string> = {
+  overdue: "text-[var(--mimir-danger)] font-semibold",
+  soon: "text-[var(--mimir-warning)] font-semibold",
+  upcoming: "text-[var(--mimir-text)] font-medium",
+  muted: "text-[var(--mimir-muted)]",
 };
 
 type SentimentFilter = "all" | "sul_cazzo" | "neutral" | "top";
@@ -37,15 +37,54 @@ interface PeopleViewProps {
   onClearFocusedPerson?: () => void;
 }
 
-function sentimentBadge(sentiment: number | null) {
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+function sentimentMeta(sentiment: number | null) {
   if (sentiment === null || sentiment === undefined) {
-    return { label: "N/D", cls: "bg-slate-500/15 text-slate-400" };
+    return {
+      label: "N/D",
+      dotCls: "bg-[var(--mimir-muted)]/50",
+      textCls: "text-[var(--mimir-muted)]",
+    };
   }
-  if (sentiment <= -2) return { label: "-2 Sul cazzo", cls: "bg-rose-500/20 text-rose-400" };
-  if (sentiment === -1) return { label: "-1 Freddo", cls: "bg-orange-500/20 text-orange-400" };
-  if (sentiment === 0) return { label: "0 Neutro", cls: "bg-slate-500/15 text-slate-400" };
-  if (sentiment === 1) return { label: "+1 Ok", cls: "bg-sky-500/20 text-sky-400" };
-  return { label: "+2 Top", cls: "bg-emerald-500/20 text-emerald-400" };
+  if (sentiment <= -2) {
+    return {
+      label: "-2 Sul cazzo",
+      dotCls: "bg-[var(--mimir-danger)]",
+      textCls: "text-[var(--mimir-danger)]",
+    };
+  }
+  if (sentiment === -1) {
+    return {
+      label: "-1 Freddo",
+      dotCls: "bg-[var(--mimir-warning)]",
+      textCls: "text-[var(--mimir-warning)]",
+    };
+  }
+  if (sentiment === 0) {
+    return {
+      label: "0 Neutro",
+      dotCls: "bg-[var(--mimir-muted)]",
+      textCls: "text-[var(--mimir-muted)]",
+    };
+  }
+  if (sentiment === 1) {
+    return {
+      label: "+1 Ok",
+      dotCls: "bg-[var(--mimir-accent)]",
+      textCls: "text-[var(--mimir-accent)]",
+    };
+  }
+  return {
+    label: "+2 Top",
+    dotCls: "bg-[var(--mimir-success)]",
+    textCls: "text-[var(--mimir-success)]",
+  };
 }
 
 export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleViewProps) {
@@ -233,66 +272,101 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
   const personTasks = personTasksQuery.data ?? [];
   const records = timelineQuery.data ?? [];
   const nowMs = Date.now();
+  const activeSentiment = activePerson ? sentimentMeta(activePerson.sentiment) : null;
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Users className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h1 className="text-xl font-bold">Persone</h1>
-        </div>
-        <button
-          type="button"
-          onClick={openNewPerson}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
-        >
-          <UserPlus className="h-4 w-4" />
-          <span>Nuova persona</span>
-        </button>
+    <div className="space-y-5 pb-28 md:pb-6">
+      <div className="flex items-center gap-2.5">
+        <Users className="h-5 w-5 text-[var(--mimir-accent)]" />
+        <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">Persone</h1>
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <search className="relative flex-1 sm:max-w-sm">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mimir-muted)]" />
-          <input
-            type="search"
-            aria-label="Cerca persone"
-            placeholder="Cerca nome, alias o note..."
-            value={searchQ}
-            onChange={(e) => setSearchQ(e.target.value)}
-            className="min-h-11 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] pl-10 pr-3.5 text-sm"
-          />
-        </search>
+      {/* Thumb-First Dock (Search + Nuova persona / Nuovo record) */}
+      <div className="mimir-dock fixed inset-x-0 bottom-0 z-20 px-3.5 pt-2.5 md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+        <div className="mx-auto flex max-w-5xl items-center gap-2 md:justify-between">
+          <search
+            className={`relative flex-1 md:max-w-sm ${
+              activePerson ? "hidden lg:block" : "block"
+            }`}
+          >
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--mimir-muted)]" />
+            <input
+              type="search"
+              aria-label="Cerca persone"
+              placeholder="Cerca nome, alias o note..."
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              className="mimir-input min-h-11 w-full rounded-xl pl-10 pr-3.5 text-sm"
+            />
+          </search>
 
-        <div className="flex flex-wrap gap-1.5">
-          {[
-            { id: "all", label: "Tutti" },
-            { id: "sul_cazzo", label: "Chi mi sta sul cazzo" },
-            { id: "neutral", label: "Neutri" },
-            { id: "top", label: "Top (+2)" },
-          ].map((f) => (
+          <button
+            type="button"
+            onClick={openNewPerson}
+            className={`${
+              activePerson ? "hidden lg:inline-flex" : "inline-flex"
+            } min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-3.5 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:px-4`}
+          >
+            <UserPlus className="h-4 w-4" />
+            <span>Nuova persona</span>
+          </button>
+
+          {activePerson ? (
+            <button
+              type="button"
+              onClick={() => openNewRecord(activePerson.id)}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] lg:hidden"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Nuovo record</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {/* Hairline Sentiment Tabs */}
+      <div
+        className={`${
+          activePerson ? "hidden lg:flex" : "flex"
+        } items-center gap-1 overflow-x-auto border-b border-[var(--mimir-border)]`}
+      >
+        {[
+          { id: "all", label: "Tutti" },
+          { id: "sul_cazzo", label: "Chi mi sta sul cazzo" },
+          { id: "neutral", label: "Neutri" },
+          { id: "top", label: "Top (+2)" },
+        ].map((f) => {
+          const active = sentimentFilter === f.id;
+          const isDanger = f.id === "sul_cazzo";
+          return (
             <button
               key={f.id}
               type="button"
               onClick={() => setSentimentFilter(f.id as SentimentFilter)}
-              className={`min-h-10 rounded-xl px-3 text-xs font-semibold ${
-                sentimentFilter === f.id
-                  ? f.id === "sul_cazzo"
-                    ? "bg-rose-600 text-white"
-                    : "bg-[var(--mimir-accent)] text-white"
-                  : "border border-[var(--mimir-border)] bg-[var(--mimir-surface)] text-[var(--mimir-muted)]"
+              className={`relative min-h-11 shrink-0 px-3.5 text-xs font-semibold transition-colors ${
+                active
+                  ? isDanger
+                    ? "text-[var(--mimir-danger)]"
+                    : "text-[var(--mimir-accent)]"
+                  : "text-[var(--mimir-muted)] hover:text-[var(--mimir-text)]"
               }`}
             >
-              {f.label}
+              <span>{f.label}</span>
+              {active ? (
+                <span
+                  className={`absolute inset-x-2 bottom-0 h-0.5 rounded-full ${
+                    isDanger ? "bg-[var(--mimir-danger)]" : "bg-[var(--mimir-accent)]"
+                  }`}
+                />
+              ) : null}
             </button>
-          ))}
-        </div>
+          );
+        })}
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Directory List */}
-        <div className={`space-y-2 lg:col-span-5 ${activePerson ? "hidden lg:block" : "block"}`}>
+        <div className={`lg:col-span-5 ${activePerson ? "hidden lg:block" : "block"}`}>
           {peopleQuery.isLoading ? (
             <p className="text-sm text-[var(--mimir-muted)]">Caricamento rubrica...</p>
           ) : people.length === 0 ? (
@@ -300,33 +374,54 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
               Nessuna persona in rubrica.
             </div>
           ) : (
-            people.map((person) => {
-              const badge = sentimentBadge(person.sentiment);
-              const selected = activePerson?.id === person.id;
-              return (
-                <button
-                  key={person.id}
-                  type="button"
-                  onClick={() => setSelectedPersonId(person.id)}
-                  className={`flex min-h-16 w-full items-center justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
-                    selected
-                      ? "border-[var(--mimir-accent)] bg-[var(--mimir-accent)]/10"
-                      : "border-[var(--mimir-border)] bg-[var(--mimir-surface)] hover:bg-[var(--mimir-surface-2)]"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-semibold">{person.display_name}</p>
-                    <p className="truncate text-xs text-[var(--mimir-muted)]">
-                      {[person.relation, ...(person.aliases || [])].filter(Boolean).join(" · ") ||
-                        "Nessun alias"}
-                    </p>
-                  </div>
-                  <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold ${badge.cls}`}>
-                    {badge.label}
-                  </span>
-                </button>
-              );
-            })
+            <div className="divide-y divide-[var(--mimir-border-subtle)] overflow-hidden rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)]">
+              {people.map((person) => {
+                const meta = sentimentMeta(person.sentiment);
+                const selected = activePerson?.id === person.id;
+                return (
+                  <button
+                    key={person.id}
+                    type="button"
+                    onClick={() => setSelectedPersonId(person.id)}
+                    className={`flex min-h-16 w-full items-center justify-between gap-3 px-4 py-3 text-left transition ${
+                      selected
+                        ? "bg-[var(--mimir-accent-soft)]"
+                        : "hover:bg-[var(--mimir-surface-2)]/60"
+                    }`}
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        aria-hidden="true"
+                        className={`font-display flex h-10 w-10 shrink-0 items-center justify-center rounded-full border text-sm ${
+                          selected
+                            ? "border-[var(--mimir-accent)] bg-[var(--mimir-accent)] text-[var(--mimir-accent-ink)]"
+                            : "border-[var(--mimir-border)] bg-[var(--mimir-well)] text-[var(--mimir-accent)]"
+                        }`}
+                      >
+                        {getInitials(person.display_name)}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-[var(--mimir-text)]">
+                          {person.display_name}
+                        </p>
+                        <p className="truncate text-xs text-[var(--mimir-muted)]">
+                          {[person.relation, ...(person.aliases || [])]
+                            .filter(Boolean)
+                            .join(" · ") || "Nessun alias"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <span
+                      className={`font-tabular inline-flex shrink-0 items-center gap-1.5 text-xs font-medium ${meta.textCls}`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${meta.dotCls}`} />
+                      <span>{meta.label}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
@@ -337,57 +432,60 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
               Seleziona una persona per vedere eventi, task, regali e diario collegati.
             </div>
           ) : (
-            <div className="space-y-5 rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-4 shadow-sm sm:p-5">
+            <div className="space-y-6 rounded-2xl border border-[var(--mimir-border)] bg-[var(--mimir-surface)] p-4 sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
+                <div className="min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => setSelectedPersonId(null)}
-                    className="mb-2 inline-flex min-h-9 items-center gap-1 text-xs font-semibold text-[var(--mimir-accent)] lg:hidden"
+                    className="mb-3 inline-flex min-h-9 items-center gap-1.5 text-xs font-semibold text-[var(--mimir-accent)] hover:underline lg:hidden"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
                     <span>Torna alla lista</span>
                   </button>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-bold">{activePerson.display_name}</h2>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        sentimentBadge(activePerson.sentiment).cls
-                      }`}
-                    >
-                      {sentimentBadge(activePerson.sentiment).label}
-                    </span>
-                  </div>
-                  {activePerson.relation ? (
-                    <p className="text-sm text-[var(--mimir-muted)]">{activePerson.relation}</p>
-                  ) : null}
-                  {activePerson.aliases.length > 0 ? (
-                    <div className="mt-2 flex flex-wrap gap-1.5">
-                      {activePerson.aliases.map((al) => (
-                        <span
-                          key={al}
-                          className="rounded-full bg-[var(--mimir-surface-2)] px-2.5 py-0.5 text-xs text-[var(--mimir-muted)]"
-                        >
-                          {al}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
 
-                  {/* Summary stat pills */}
-                  <div className="mt-3 flex flex-wrap gap-1.5 text-xs">
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--mimir-surface-2)] px-2.5 py-1 font-medium">
-                      <Calendar className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
-                      <span>{personEvents.length} eventi</span>
+                  <div className="flex items-start gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="font-display hidden h-12 w-12 shrink-0 items-center justify-center rounded-full border border-[var(--mimir-border)] bg-[var(--mimir-well)] text-lg text-[var(--mimir-accent)] sm:flex"
+                    >
+                      {getInitials(activePerson.display_name)}
                     </span>
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--mimir-surface-2)] px-2.5 py-1 font-medium">
-                      <CheckSquare className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
-                      <span>{personTasks.filter((t) => !t.is_completed).length} task aperti</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--mimir-surface-2)] px-2.5 py-1 font-medium">
-                      <StickyNote className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
-                      <span>{records.length} note/diario</span>
-                    </span>
+
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <h2 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
+                          {activePerson.display_name}
+                        </h2>
+                        {activeSentiment ? (
+                          <span
+                            className={`font-tabular inline-flex items-center gap-1.5 text-xs font-medium ${activeSentiment.textCls}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${activeSentiment.dotCls}`} />
+                            <span>{activeSentiment.label}</span>
+                          </span>
+                        ) : null}
+                      </div>
+
+                      {activePerson.relation ? (
+                        <p className="mt-0.5 text-sm text-[var(--mimir-muted)]">
+                          {activePerson.relation}
+                        </p>
+                      ) : null}
+
+                      {activePerson.aliases.length > 0 ? (
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {activePerson.aliases.map((al) => (
+                            <span
+                              key={al}
+                              className="rounded-full border border-[var(--mimir-border-subtle)] bg-[var(--mimir-well)] px-2.5 py-0.5 text-xs text-[var(--mimir-muted)]"
+                            >
+                              {al}
+                            </span>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
 
@@ -396,7 +494,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                     type="button"
                     onClick={() => openEditPerson(activePerson)}
                     aria-label="Modifica persona"
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--mimir-border)] hover:bg-[var(--mimir-surface-2)]"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--mimir-border)] text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
                   >
                     <Edit3 className="h-4 w-4" />
                   </button>
@@ -404,29 +502,54 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                     type="button"
                     onClick={() => archivePersonMutation.mutate(activePerson.id)}
                     aria-label="Archivia persona"
-                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--mimir-border)] text-rose-500 hover:bg-rose-500/10"
+                    className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl border border-[var(--mimir-border)] text-[var(--mimir-danger)] transition hover:bg-[var(--mimir-danger-soft)]"
                   >
                     <Archive className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
+              {/* Flat Tonal Summary Stats Strip */}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-[var(--mimir-well)] px-3.5 py-2.5 text-xs">
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--mimir-text)]">
+                  <Calendar className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
+                  <span className="font-tabular">{personEvents.length}</span>
+                  <span className="text-[var(--mimir-muted)]">eventi</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--mimir-text)]">
+                  <CheckSquare className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
+                  <span className="font-tabular">
+                    {personTasks.filter((t) => !t.is_completed).length}
+                  </span>
+                  <span className="text-[var(--mimir-muted)]">task aperti</span>
+                </span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-[var(--mimir-text)]">
+                  <StickyNote className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
+                  <span className="font-tabular">{records.length}</span>
+                  <span className="text-[var(--mimir-muted)]">note/diario</span>
+                </span>
+              </div>
+
               {activePerson.sentiment_note || activePerson.notes ? (
-                <div className="rounded-xl bg-[var(--mimir-surface-2)] p-3 text-sm">
+                <div className="space-y-1 rounded-r-xl border-l-2 border-[var(--mimir-accent)] bg-[var(--mimir-well)] px-4 py-3 text-sm">
                   {activePerson.sentiment_note ? (
-                    <p className="font-medium text-amber-500">{activePerson.sentiment_note}</p>
+                    <p className="font-medium text-[var(--mimir-warning)]">
+                      {activePerson.sentiment_note}
+                    </p>
                   ) : null}
                   {activePerson.notes ? (
-                    <p className="text-[var(--mimir-muted)]">{activePerson.notes}</p>
+                    <p className="leading-relaxed text-[var(--mimir-muted)]">
+                      {activePerson.notes}
+                    </p>
                   ) : null}
                 </div>
               ) : null}
 
               {/* 1. Eventi collegati */}
-              <section className="space-y-2.5 border-t border-[var(--mimir-border)] pt-4">
+              <section className="space-y-3 border-t border-[var(--mimir-border)] pt-5">
                 <div className="flex items-center gap-2">
                   <Calendar className="h-4 w-4 text-[var(--mimir-accent)]" />
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--mimir-muted)]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--mimir-muted)]">
                     Eventi collegati ({personEvents.length})
                   </h3>
                 </div>
@@ -438,7 +561,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                     Nessun evento collegato a {activePerson.display_name}.
                   </p>
                 ) : (
-                  <div className="space-y-2">
+                  <div className="divide-y divide-[var(--mimir-border-subtle)]">
                     {personEvents.map((ev: EventItem) => {
                       const isPast = new Date(ev.end_at).getTime() < nowMs;
                       const roleLabel =
@@ -446,36 +569,30 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                       return (
                         <div
                           key={ev.id}
-                          className={`rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3 ${
-                            isPast ? "opacity-65" : ""
-                          }`}
+                          className={`py-3 first:pt-0 last:pb-0 ${isPast ? "opacity-65" : ""}`}
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="font-semibold">{ev.title}</p>
-                            <div className="flex items-center gap-1.5">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <p className="font-semibold text-[var(--mimir-text)]">{ev.title}</p>
+                            <div className="flex items-center gap-2 text-xs text-[var(--mimir-muted)]">
                               {roleLabel ? (
-                                <span className="rounded-full bg-[var(--mimir-surface)] px-2 py-0.5 text-[11px] text-[var(--mimir-muted)]">
-                                  {roleLabel}
-                                </span>
+                                <span className="font-tabular">{roleLabel}</span>
                               ) : null}
-                              {isPast ? (
-                                <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[11px] font-medium text-[var(--mimir-muted)]">
-                                  Passato
-                                </span>
-                              ) : null}
+                              {isPast ? <span>· Passato</span> : null}
                             </div>
                           </div>
-                          <p className="mt-1 text-xs text-[var(--mimir-muted)]">
-                            {formatDateTime(ev.start_at)} → {formatDateTime(ev.end_at)}
+                          <p className="font-tabular mt-1 text-xs text-[var(--mimir-muted)]">
+                            {formatDateTime(ev.start_at)} – {formatDateTime(ev.end_at)}
                           </p>
                           {ev.location ? (
                             <p className="mt-1 inline-flex items-center gap-1 text-xs text-[var(--mimir-muted)]">
-                              <MapPin className="h-3.5 w-3.5" />
+                              <MapPin className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
                               <span>{ev.location}</span>
                             </p>
                           ) : null}
                           {ev.description ? (
-                            <p className="mt-1 text-xs text-[var(--mimir-muted)]">{ev.description}</p>
+                            <p className="mt-1 text-xs leading-relaxed text-[var(--mimir-muted)]">
+                              {ev.description}
+                            </p>
                           ) : null}
                         </div>
                       );
@@ -485,10 +602,10 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
               </section>
 
               {/* 2. Task collegati */}
-              <section className="space-y-2.5 border-t border-[var(--mimir-border)] pt-4">
+              <section className="space-y-3 border-t border-[var(--mimir-border)] pt-5">
                 <div className="flex items-center gap-2">
                   <CheckSquare className="h-4 w-4 text-[var(--mimir-accent)]" />
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--mimir-muted)]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--mimir-muted)]">
                     Task collegati ({personTasks.length})
                   </h3>
                 </div>
@@ -500,13 +617,13 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                     Nessun task collegato a {activePerson.display_name}.
                   </p>
                 ) : (
-                  <ul className="space-y-2">
+                  <ul className="divide-y divide-[var(--mimir-border-subtle)]">
                     {personTasks.map((t: TaskItem) => {
                       const dueInfo = formatTaskDue(t.due_at, t.is_completed);
                       return (
                         <li
                           key={t.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3 py-2"
+                          className="flex items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
                         >
                           <div className="flex min-w-0 flex-1 items-center gap-2">
                             <button
@@ -518,7 +635,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                                   is_completed: !t.is_completed,
                                 })
                               }
-                              className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-accent)] hover:bg-[var(--mimir-surface)]"
+                              className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-accent)] transition hover:bg-[var(--mimir-surface-2)]"
                             >
                               {t.is_completed ? (
                                 <CheckSquare className="h-4 w-4" />
@@ -534,20 +651,26 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                               >
                                 {t.title}
                               </p>
-                              <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--mimir-muted)]">
-                                <span className="rounded bg-[var(--mimir-surface)] px-1.5 py-0.5 uppercase">
+                              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-[var(--mimir-muted)]">
+                                <span className="font-tabular uppercase tracking-wider">
                                   {t.list_group}
                                 </span>
                                 {dueInfo ? (
                                   <span
-                                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 ${TASK_DUE_BADGE_CLASS[dueInfo.tone]}`}
+                                    className={`font-tabular inline-flex items-center gap-1 ${TASK_DUE_TEXT_CLASS[dueInfo.tone]}`}
                                   >
                                     <CalendarClock className="h-3 w-3" />
                                     <span>{dueInfo.label}</span>
                                   </span>
                                 ) : null}
                                 {t.priority > 0 ? (
-                                  <span className="font-semibold text-amber-500">
+                                  <span
+                                    className={`font-semibold ${
+                                      t.priority === 2
+                                        ? "text-[var(--mimir-danger)]"
+                                        : "text-[var(--mimir-warning)]"
+                                    }`}
+                                  >
                                     {t.priority === 2 ? "Alta" : "Media"}
                                   </span>
                                 ) : null}
@@ -558,7 +681,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                             type="button"
                             onClick={() => deleteTaskMutation.mutate(t.id)}
                             aria-label={`Elimina ${t.title}`}
-                            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] hover:text-rose-500"
+                            className="inline-flex min-h-10 min-w-10 shrink-0 items-center justify-center rounded-lg text-[var(--mimir-muted)] transition hover:text-[var(--mimir-danger)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -570,17 +693,17 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
               </section>
 
               {/* 3. Timeline Diario, Regali & Sfoghi */}
-              <section className="space-y-3 border-t border-[var(--mimir-border)] pt-4">
+              <section className="space-y-3 border-t border-[var(--mimir-border)] pt-5">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-xs font-bold uppercase tracking-wide text-[var(--mimir-muted)]">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--mimir-muted)]">
                     Timeline Regali, Sfoghi &amp; Fatti ({records.length})
                   </h3>
                   <button
                     type="button"
                     onClick={() => openNewRecord(activePerson.id)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-[var(--mimir-surface-2)] px-3 text-xs font-semibold hover:opacity-85"
+                    className="hidden min-h-10 items-center gap-1.5 rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-well)] px-3 text-xs font-semibold text-[var(--mimir-text)] transition hover:border-[var(--mimir-accent)] lg:inline-flex"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5 text-[var(--mimir-accent)]" />
                     <span>Aggiungi</span>
                   </button>
                 </div>
@@ -628,7 +751,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
               autoFocus
               value={pName}
               onChange={(e) => setPName(e.target.value)}
-              className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+              className="mimir-input min-h-12 w-full rounded-xl px-3"
             />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -642,7 +765,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                 placeholder="es. Mamma, Mia madre"
                 value={pAliases}
                 onChange={(e) => setPAliases(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input min-h-12 w-full rounded-xl px-3"
               />
             </div>
             <div>
@@ -655,7 +778,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                 placeholder="es. madre, collega, amico"
                 value={pRelation}
                 onChange={(e) => setPRelation(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input min-h-12 w-full rounded-xl px-3"
               />
             </div>
           </div>
@@ -668,7 +791,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                 id="p-sentiment"
                 value={pSentiment}
                 onChange={(e) => setPSentiment(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input min-h-12 w-full rounded-xl px-3"
               >
                 <option value="">Non impostato</option>
                 <option value="-2">-2 (Sul cazzo)</option>
@@ -687,7 +810,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
                 type="text"
                 value={pSentimentNote}
                 onChange={(e) => setPSentimentNote(e.target.value)}
-                className="min-h-12 w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] px-3"
+                className="mimir-input min-h-12 w-full rounded-xl px-3"
               />
             </div>
           </div>
@@ -700,21 +823,21 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
               rows={2}
               value={pNotes}
               onChange={(e) => setPNotes(e.target.value)}
-              className="w-full rounded-xl border border-[var(--mimir-border)] bg-[var(--mimir-surface-2)] p-3"
+              className="mimir-input w-full rounded-xl p-3"
             />
           </div>
           <div className="flex justify-end gap-2.5">
             <button
               type="button"
               onClick={() => setPersonModalOpen(false)}
-              className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold"
+              className="min-h-11 rounded-xl border border-[var(--mimir-border)] px-4 text-sm font-semibold hover:bg-[var(--mimir-surface-2)]"
             >
               Annulla
             </button>
             <button
               type="submit"
               disabled={savePersonMutation.isPending}
-              className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-white"
+              className="min-h-11 rounded-xl bg-[var(--mimir-accent)] px-5 text-sm font-semibold text-[var(--mimir-accent-ink)] hover:bg-[var(--mimir-accent-hover)] disabled:opacity-50"
             >
               Salva
             </button>

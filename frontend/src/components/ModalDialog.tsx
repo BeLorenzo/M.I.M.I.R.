@@ -85,16 +85,16 @@ export function ModalDialog({
       className={`m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl p-0 shadow-2xl`}
     >
       {open ? (
-        <div className="flex max-h-[88dvh] flex-col">
+        <div className="flex max-h-[88dvh] flex-col bg-[var(--mimir-surface)] text-[var(--mimir-text)]">
           <div className="flex items-center justify-between gap-3 border-b border-[var(--mimir-border)] px-5 py-4">
-            <h1 id={titleId} className="text-lg font-semibold">
+            <h1 id={titleId} className="font-display text-xl leading-snug tracking-wide">
               {title}
             </h1>
             <button
               type="button"
               onClick={onClose}
               aria-label="Chiudi finestra"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--mimir-muted)] hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
+              className="inline-flex min-h-11 min-w-11 -mr-1.5 items-center justify-center rounded-xl text-[var(--mimir-muted)] transition hover:bg-[var(--mimir-surface-2)] hover:text-[var(--mimir-text)]"
             >
               <X className="h-5 w-5" />
             </button>

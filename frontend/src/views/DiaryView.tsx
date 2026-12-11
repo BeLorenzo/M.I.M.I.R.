@@ -72,44 +72,58 @@ export function DiaryView({ onOpenPerson }: DiaryViewProps) {
   });
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
+    <div className="space-y-5 pb-28 md:pb-6">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-2.5">
           <BookOpen className="h-5 w-5 text-[var(--mimir-accent)]" />
-          <h1 className="text-xl font-bold">Diario &amp; Sfoghi</h1>
+          <h1 className="font-display text-2xl font-normal tracking-tight sm:text-3xl">
+            Diario &amp; Sfoghi
+          </h1>
         </div>
 
-        <button
-          type="button"
-          onClick={openNewRecord}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-white hover:bg-[var(--mimir-accent-hover)]"
-        >
-          <Plus className="h-4 w-4" />
-          <span>Nuovo record</span>
-        </button>
+        {/* Thumb-First Dock on mobile; inline button on md+ */}
+        <div className="mimir-dock fixed inset-x-0 bottom-0 z-20 px-3.5 pt-2.5 md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
+          <div className="mx-auto flex max-w-5xl justify-end">
+            <button
+              type="button"
+              onClick={openNewRecord}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-[var(--mimir-accent)] px-4 text-sm font-semibold text-[var(--mimir-accent-ink)] transition hover:bg-[var(--mimir-accent-hover)] md:w-auto"
+            >
+              <Plus className="h-4 w-4" />
+              <span>Nuovo record</span>
+            </button>
+          </div>
+        </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
+      {/* Minimal Hairline Filter Tabs */}
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-[var(--mimir-border)]">
         {[
           { id: "all", label: "Tutti" },
           { id: "rant", label: "Sfoghi (rant)" },
           { id: "gifts", label: "Regali" },
           { id: "facts", label: "Fatti & Note" },
           { id: "unlinked", label: "Senza persona" },
-        ].map((chip) => (
-          <button
-            key={chip.id}
-            type="button"
-            onClick={() => setDiaryFilter(chip.id as DiaryFilter)}
-            className={`min-h-10 rounded-xl px-3.5 text-xs font-semibold ${
-              diaryFilter === chip.id
-                ? "bg-[var(--mimir-accent)] text-white"
-                : "border border-[var(--mimir-border)] bg-[var(--mimir-surface)] text-[var(--mimir-muted)]"
-            }`}
-          >
-            {chip.label}
-          </button>
-        ))}
+        ].map((chip) => {
+          const active = diaryFilter === chip.id;
+          return (
+            <button
+              key={chip.id}
+              type="button"
+              onClick={() => setDiaryFilter(chip.id as DiaryFilter)}
+              className={`relative min-h-11 shrink-0 px-3.5 text-xs font-semibold transition-colors ${
+                active
+                  ? "text-[var(--mimir-accent)]"
+                  : "text-[var(--mimir-muted)] hover:text-[var(--mimir-text)]"
+              }`}
+            >
+              <span>{chip.label}</span>
+              {active ? (
+                <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-[var(--mimir-accent)]" />
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       {recordsQuery.isLoading ? (
