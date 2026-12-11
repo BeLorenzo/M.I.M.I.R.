@@ -37,7 +37,11 @@ Most capture tools either stop at raw audio transcripts or force manual tagging 
 
 ## Interface Preview
 
-M.I.M.I.R. is designed mobile-first for fast voice capture and one-handed navigation over Tailscale HTTPS. Below are three mobile views in the default Obsidian & Champagne palette:
+M.I.M.I.R. is designed mobile-first for fast voice capture and one-handed navigation over Tailscale HTTPS. Below are sample mobile views in the default Obsidian & Champagne palette (rendered with synthetic demo data):
+
+| Home & REC | Agenda | People CRM |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/mobile-home.png" width="250" alt="M.I.M.I.R. mobile Home and Voice Stream showing auto-saved idea and task" /> | <img src="docs/screenshots/mobile-agenda.png" width="250" alt="M.I.M.I.R. mobile Agenda timeline with Google Calendar sync status" /> | <img src="docs/screenshots/mobile-people.png" width="250" alt="M.I.M.I.R. mobile People CRM directory with sentiment scores and aliases" /> |
 
 | Navigation Drawer | Personalize & Languages | Preferences & Quick Dock |
 | :---: | :---: | :---: |

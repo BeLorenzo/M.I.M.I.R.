@@ -370,7 +370,7 @@ export function PeopleView({ focusedPersonId, onClearFocusedPerson }: PeopleView
 
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Directory List */}
-        <div className={`lg:col-span-5 ${activePerson ? "hidden lg:block" : "block"}`}>
+        <div className={`min-w-0 lg:col-span-5 ${activePerson ? "hidden lg:block" : "block"}`}>
           {peopleQuery.isLoading ? (
             <p className="text-sm text-[var(--mimir-muted)]">{t("people_loading")}</p>
           ) : people.length === 0 ? (
