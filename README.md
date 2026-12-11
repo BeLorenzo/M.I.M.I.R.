@@ -9,6 +9,7 @@ Named after Mímir, the guardian of the well of memory and counsel in Norse myth
 ## Table of Contents
 
 - [Why M.I.M.I.R. Exists and Who It Is For](#why-mimir-exists-and-who-it-is-for)
+- [Interface Preview](#interface-preview)
 - [Opinionated Constraints](#opinionated-constraints)
 - [Multi-Language Support and Personalization](#multi-language-support-and-personalization)
 - [Architecture and Stack](#architecture-and-stack)
@@ -31,6 +32,16 @@ Most capture tools either stop at raw audio transcripts or force manual tagging 
 - **Smart Routing & Confirmation Inbox**: Clear, unambiguous captures (groceries, personal notes, straightforward tasks, standalone ideas) are applied immediately to the database with one-click **Undo** support. Ambiguous dates, schedule overlaps, or person matches (such as homonyms) pause in **Inbox Review** (`staging_proposals`) for manual approval, editing, or person merging.
 - **Structured Life Pillars**: Organized views for **Home & REC**, **Inbox Review**, **Agenda**, **Lists & Tasks**, **Ideas** (with AI critique and concrete next steps), **People CRM** (aliases, relationship, sentiment, structured JSONB metadata), **Diary & Rants**, and **Search & System** (global hybrid FTS + `pgvector` semantic search, token/cost telemetry, calendar sync controls, and Web Push device management).
 - **MCP Integration**: A dedicated stdio MCP server in [`mcp_server/README.md`](mcp_server/README.md) exposes 10 tools (`mimir_get_overview`, `mimir_get_tasks`, `mimir_get_agenda`, `mimir_get_person`, `mimir_search`, `mimir_get_ideas`, `mimir_get_records`, `mimir_get_inbox`, `mimir_add_task`, `mimir_complete_task`) so coding or desktop AI agents can query and append tasks directly against your memory hub.
+
+---
+
+## Interface Preview
+
+M.I.M.I.R. is designed mobile-first for fast voice capture and one-handed navigation over Tailscale HTTPS. Below are three mobile views in the default Obsidian & Champagne palette:
+
+| Navigation Drawer | Personalize & Languages | Preferences & Quick Dock |
+| :---: | :---: | :---: |
+| <img src="docs/screenshots/mobile-drawer.png" width="250" alt="M.I.M.I.R. mobile navigation drawer with Personalize pinned above Sign out" /> | <img src="docs/screenshots/mobile-personalize.png" width="250" alt="M.I.M.I.R. mobile Personalize view showing Live Preview and six-language selector" /> | <img src="docs/screenshots/mobile-preferences-dock.png" width="250" alt="M.I.M.I.R. mobile Preferences and configurable five-shortcut bottom Quick Dock" /> |
 
 ---
 
